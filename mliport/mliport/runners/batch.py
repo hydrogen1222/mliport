@@ -19,19 +19,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import numpy as np
-from ase.io import read
 from tqdm import tqdm
 
 from mliport.protocols import CancellationRequested
 from mliport.run_status import RunOutcome, classify_result
 from mliport.runners.optimization import OptimizationRunner
 from mliport.runners.singlepoint import SinglePointRunner
+from mliport.structure_io import discover_structures, read_structure
 from mliport.writers.json_writer import JsonWriter
 
 if TYPE_CHECKING:
     from typing import Any
 
     from ase import Atoms
+
+
+read = read_structure
 
 
 class BatchRunner:
@@ -164,9 +167,7 @@ class BatchRunner:
         if pattern is not None:
             files = list(input_dir.glob(pattern))
         else:
-            files = []
-            for supported_pattern in ("*.cif", "*.xyz", "*.vasp", "POSCAR*"):
-                files.extend(input_dir.glob(supported_pattern))
+            files = discover_structures(input_dir)
 
         # Remove duplicates and sort
         files = sorted(set(files))

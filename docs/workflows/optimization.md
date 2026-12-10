@@ -133,3 +133,24 @@ A common workflow is to relax with MLIP, then run a DFT single point on the
 MLIP-relaxed structure to get a DFT energy at the MLIP geometry. This is
 cheaper than a full DFT relaxation, but the geometry is only as good as the
 potential.
+
+
+## Structure inputs and frozen atoms
+
+Formats, periodicity, frozen atoms, charge and spin are described once in
+[Structure inputs](../structure-inputs.md), including which combinations each
+run accepts. For a frozen slab, mark the frozen atoms in the file (POSCAR
+selective dynamics, CP2K `FIXED_ATOMS`, or an extXYZ `move_mask`) and relax with
+a fixed cell:
+
+```bash
+mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-opt
+```
+
+Optimization checks whole-atom and component-wise frozen coordinates, and the
+JSON contains both raw and constraint-applied forces. Single-point forces are
+raw. Constrained variable-cell relaxation is refused.
+
+A CIF or plain XYZ has no freeze mask, and a POSCAR cannot say "isolated". Prepare
+a reusable TRAJ once with [`mliport structure`](../structure-inputs.md#preparing-a-structure-explicitly)
+and use it as the input.

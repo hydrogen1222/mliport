@@ -83,7 +83,7 @@ head 或 task 的结构要分开跑，并在记录里写清楚。
 | 选项 | 默认值 | 含义 |
 |---|---|---|
 | `--calc-type` | `sp` | 对每个结构执行的计算类型：`sp` 或 `opt` |
-| `--pattern` | `*.cif`, `*.xyz`, `*.vasp`, `POSCAR*` | 文件 glob 模式；可跨子目录（`'*/rank_*/1.cif'`、`'**/*.cif'`） |
+| `--pattern` | 目录下所有受支持的结构文件（见[结构输入](../structure-inputs.md)） | 文件 glob 模式；可跨子目录（`'*/rank_*/1.cif'`、`'**/*.cif'`） |
 | `--output` | `batch_results` | 批量输出目录 |
 | `--resume` | — | 继续被中断的批量计算 |
 | `--fmax` | 0.05 eV/Å | 优化力收敛阈值（仅 `--calc-type opt`） |

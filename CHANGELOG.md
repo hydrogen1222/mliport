@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **One structure reader for every entry point (#139).** `run`, `batch`, the
+  queue, the TUI, NEB and confsearch read POSCAR/CONTCAR, CIF, XYZ/extXYZ, TRAJ,
+  PDB, Gaussian, CP2K and ORCA inputs through `mliport.structure_io`, which keeps
+  the file's PBC, frozen atoms, charge and spin multiplicity. ORCA `*xyz` without
+  a space is accepted; syntax that would need guessing (CP2K `@INCLUDE`, ORCA
+  `xyzfile`, Gaussian z-matrices) is still rejected. extXYZ per-atom constraints
+  are merged into one canonical set (same effect, fewer objects), so MD
+  recognizes a single whole-atom or Cartesian freeze.
+- **Charge and spin are never dropped.** UMA `omol` consumes the declared charge
+  and multiplicity; every other task refuses a file that declares a nonzero
+  charge or multiplicity above 1 unless `--charge` / `--spin` is given. Explicit
+  options override the file. NEB endpoints follow the same rule.
+- **CONTCAR is withheld, loudly, when it would lose the freeze.** If a POSCAR
+  cannot carry the input constraints (for example Cartesian component masks),
+  optimization, single point and MD write no CONTCAR, log a warning and emit a
+  `UserWarning`; `structure.traj` always keeps the constraints.
+- **Structure-input documentation and test matrix.** New page "Structure inputs"
+  (English and Chinese) lists, per format, the periodicity and freezes it can
+  express and which tasks and runs accept them; `test_structure_matrix_*` runs
+  every format x periodicity x freeze x task x run combination.
+
 - **Large-trajectory MSD no longer runs out of memory silently (#137).** The
   loader fills one preallocated array instead of collecting a list and
   stacking it (two trajectory copies at the peak), `analysis_view` returns a

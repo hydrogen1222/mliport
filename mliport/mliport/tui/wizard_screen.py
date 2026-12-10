@@ -23,6 +23,7 @@ from textual.screen import Screen
 from textual.widgets import Button, Input, ListItem, ListView, Select, Static
 
 from mliport.backend_selection import task_options_for
+from mliport.structure_io import DEFAULT_STRUCTURE_NAMES, discover_structures
 from mliport.task_folder import (
     TaskFolderError,
     available_models,
@@ -64,7 +65,7 @@ class NewTaskScreen(Screen):
                 id="wizard-calc-type",
             ),
             Input(
-                placeholder="Structure file (POSCAR, .cif, .vasp, .xyz)",
+                placeholder="Structure file (POSCAR, CIF, XYZ, GJF, INP, TRAJ, PDB)",
                 id="wizard-structure",
             ),
             Select(
@@ -205,15 +206,13 @@ class NewTaskScreen(Screen):
         field = self.query_one("#wizard-structure", Input)
         if field.value:
             return
-        for candidate in ("POSCAR", "CONTCAR", "structure.cif", "structure.xyz"):
+        for candidate in DEFAULT_STRUCTURE_NAMES:
             if Path(candidate).is_file():
                 field.value = candidate
                 return
-        for pattern in ("*.cif", "*.xyz", "*.vasp", "*.extxyz"):
-            matches = sorted(Path.cwd().glob(pattern))
-            if matches:
-                field.value = str(matches[0])
-                return
+        matches = discover_structures(Path.cwd())
+        if matches:
+            field.value = str(matches[0])
 
     def _refresh_folder_default(self) -> None:
         structure = self.query_one("#wizard-structure", Input).value.strip()

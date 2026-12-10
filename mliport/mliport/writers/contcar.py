@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ase.constraints import FixAtoms, FixCom, FixScaled, FixSymmetry
 from ase.io import write
 
 if TYPE_CHECKING:
@@ -65,6 +66,33 @@ class ContcarWriter:
 
             with open(output_path, "w", encoding="utf-8") as f:
                 f.write("\n".join(lines))
+
+    @staticmethod
+    def carries_constraints(atoms: Atoms) -> bool:
+        """Whether POSCAR selective dynamics can express every constraint.
+
+        VASP flags freeze whole atoms or lattice-vector components, which is
+        ``FixAtoms`` / ``FixScaled``.  ASE's writer silently ignores anything
+        else (``FixCartesian`` for example), so callers must not write a
+        CONTCAR for such atoms as if the freeze were preserved.  ``FixSymmetry``
+        and ``FixCom`` are run-time integrator policies, not frozen coordinates.
+        """
+        return all(
+            type(c) in (FixAtoms, FixScaled)
+            for c in atoms.constraints
+            if not isinstance(c, (FixSymmetry, FixCom))
+        )
+
+    @staticmethod
+    def write_snapshot(atoms: Atoms, path: Path) -> bool:
+        """Write reusable ASE geometry; return whether CONTCAR can carry its constraints."""
+        snapshot = atoms.copy()
+        # FixSymmetry is a run-time optimizer policy, not a frozen-coordinate mask.
+        snapshot.set_constraint(
+            [c for c in snapshot.constraints if not isinstance(c, FixSymmetry)]
+        )
+        write(path, snapshot, format="traj")
+        return ContcarWriter.carries_constraints(snapshot)
 
     def write_with_energy(
         self,

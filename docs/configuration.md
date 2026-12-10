@@ -131,7 +131,8 @@ mliport template sp --output INCAR.neutral   # backend-neutral, MODEL_TYPE=REQUI
 ### A task folder
 
 The intended daily use is one folder per task: an `INCAR.mliport` next to the
-structure file (`POSCAR`, `CONTCAR`, `structure.cif` or `structure.xyz`). Then
+structure file (`POSCAR`, `CONTCAR`, or `structure.` plus `cif`, `xyz`, `traj`, `gjf`,
+`inp`, `restart` or `pdb`; see [Structure inputs](structure-inputs.md)). Then
 `mliport run` needs no arguments at all:
 
 ```bash

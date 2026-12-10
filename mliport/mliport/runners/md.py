@@ -497,6 +497,18 @@ class MDRunner(BaseRunner):
             and self._integrator_key() in self.MOMENTUM_CONSERVING_INTEGRATORS
         )
 
+    def _contcar_can_carry(self, atoms: Atoms) -> bool:
+        """False (with a visible warning) when POSCAR would drop a freeze."""
+        if ContcarWriter.carries_constraints(atoms):
+            return True
+        message = (
+            "CONTCAR not written: POSCAR cannot represent this structure's "
+            "frozen coordinates; use raw/trajectory.traj"
+        )
+        self.log(f"WARNING: {message}")
+        warnings.warn(message, UserWarning, stacklevel=2)
+        return False
+
     def _validate_constraint_capability(self, atoms: Atoms) -> None:
         constraints = list(atoms.constraints)
         integrator = self._integrator_key()
@@ -1723,12 +1735,13 @@ class MDRunner(BaseRunner):
         except ForceSafetyAbort as exc:
             self.log(f"\nMD aborted by force safety threshold: {exc}", level="error")
             close_output_stream(exc)
-            ContcarWriter().write_with_energy(
-                atoms,
-                self.vasp_dir / "CONTCAR",
-                energy=float(atoms.get_potential_energy()),
-                forces=atoms.get_forces(apply_constraint=True),
-            )
+            if self._contcar_can_carry(atoms):
+                ContcarWriter().write_with_energy(
+                    atoms,
+                    self.vasp_dir / "CONTCAR",
+                    energy=float(atoms.get_potential_energy()),
+                    forces=atoms.get_forces(apply_constraint=True),
+                )
             publish_terminal(
                 "aborted",
                 error={
@@ -1957,6 +1970,8 @@ class MDRunner(BaseRunner):
                 if not isinstance(constraint, FixCom)
             ]
         )
+        if not self._contcar_can_carry(export_atoms):
+            return
         ContcarWriter().write(
             export_atoms,
             contcar_path,

@@ -36,6 +36,7 @@ from mliport.neb.revisions import (
 from mliport.neb.schema import NEBOptions, NEBPreparationError
 from mliport.protocols import CancellationRequested
 from mliport.runners.neb import NEBRunner
+from mliport.structure_io import resolve_electronic_state
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -123,14 +124,21 @@ def _options_dict(options: NEBOptions) -> dict[str, Any]:
     return {item.name: getattr(options, item.name) for item in fields(options)}
 
 
+def _resolve_state(prepared, task, molecular, charge, spin, label):
+    try:
+        resolve_electronic_state(
+            prepared, task=task, molecular=molecular, charge=charge, spin=spin
+        )
+    except ValueError as exc:
+        raise NEBPreparationError(f"{label}: {exc}") from exc
+
+
 def _prepare_endpoint(atoms: Atoms, resolved: ResolvedConfig, *, label: str) -> Atoms:
     """Apply explicit electronic state and enforce task/PBC semantics."""
     prepared = atoms.copy()
     run_options = resolved.run_options
-    if "charge" in run_options:
-        prepared.info["charge"] = run_options["charge"]
-    if "spin" in run_options:
-        prepared.info["spin"] = run_options["spin"]
+    charge = run_options.get("charge")
+    spin = run_options.get("spin")
 
     task = resolved.task.lower()
     pbc = np.asarray(prepared.pbc, dtype=bool)
@@ -142,15 +150,14 @@ def _prepare_endpoint(atoms: Atoms, resolved: ResolvedConfig, *, label: str) -> 
                 f"{label} PBC {pbc.tolist()} is incompatible with periodic "
                 f"task {task!r}"
             )
+        _resolve_state(prepared, task, False, charge, spin, label)
     elif task in molecular_tasks:
         if pbc.any():
             raise NEBPreparationError(
                 f"{label} PBC {pbc.tolist()} is incompatible with molecular "
                 f"task {task!r}"
             )
-        prepared.info.setdefault("charge", 0)
-        if task == "omol":
-            prepared.info.setdefault("spin", 1)
+        _resolve_state(prepared, task, True, charge, spin, label)
     else:
         raise NEBPreparationError(
             f"Unknown model task {task!r}; refusing to infer NEB PBC semantics"

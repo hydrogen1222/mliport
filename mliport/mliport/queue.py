@@ -803,9 +803,9 @@ def submit_task_file(mgr: JobManager, path: str | Path) -> tuple[list[str], int]
 def _probe_structure(structure: str) -> tuple[str, int]:
     """Best-effort formula/atom count for the jobs table (never raises)."""
     try:
-        from ase.io import read
+        from mliport.structure_io import read_structure  # noqa: PLC0415
 
-        atoms = read(structure)
+        atoms = read_structure(structure)
         return atoms.get_chemical_formula(), len(atoms)
     except Exception:
         return "?", 0

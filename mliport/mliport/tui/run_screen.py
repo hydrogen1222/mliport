@@ -15,7 +15,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from ase.io import read
 from textual.containers import Container, Horizontal
 from textual.screen import Screen
 from textual.timer import Timer
@@ -23,6 +22,7 @@ from textual.widgets import Button, Log, ProgressBar, Static
 
 from mliport.jobs import JobManager
 from mliport.queue import build_mliport_command
+from mliport.structure_io import read_structure as read
 
 if TYPE_CHECKING:
     from textual.app import ComposeResult

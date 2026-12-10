@@ -105,6 +105,7 @@ nav:
       - installation.md
       - models.md
       - configuration.md
+      - structure-inputs.md
       - incar.md
   - Backends:
       - backends/index.md

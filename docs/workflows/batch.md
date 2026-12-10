@@ -114,7 +114,7 @@ name never overwrite each other.
 | Option | Default | Meaning |
 |---|---|---|
 | `--calc-type` | `sp` | What to run per structure: `sp` or `opt` |
-| `--pattern` | `*.cif`, `*.xyz`, `*.vasp`, `POSCAR*` | File glob; may span subdirectories (`'*/rank_*/1.cif'`, `'**/*.cif'`) |
+| `--pattern` | every supported structure file directly in the directory (see [Structure inputs](../structure-inputs.md)) | File glob; may span subdirectories (`'*/rank_*/1.cif'`, `'**/*.cif'`) |
 | `--output` | `batch_results` | Batch output directory |
 | `--resume` | — | Continue an interrupted batch |
 | `--fmax` | 0.05 eV/Å | Relaxation force threshold (with `--calc-type opt`) |

@@ -29,7 +29,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from ase.io import read, write as ase_write
+from ase.io import write as ase_write
 
 from mliport.backend_selection import (
     NEP_RUNTIMES,
@@ -56,6 +56,14 @@ from mliport.run_status import (
     describe,
     exit_code_for,
 )
+from mliport.structure_io import (
+    DEFAULT_STRUCTURE_NAMES,
+    discover_structures,
+    prepare_structure,
+    read_structure,
+)
+
+read = read_structure
 
 #: Seconds the first SIGTERM/SIGINT gives the runners to stop at a safe point
 #: and publish a cancelled status before the watchdog forces a bounded exit.
@@ -235,6 +243,28 @@ Examples:
     )
 
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
+    structure_parser = subparsers.add_parser(
+        "structure", help="Prepare reusable geometry with explicit PBC and freeze masks"
+    )
+    structure_parser.add_argument("structure", help="Input structure file")
+    structure_parser.add_argument(
+        "--output", "-o", required=True, help="Output ASE .traj file"
+    )
+    structure_parser.add_argument(
+        "--pbc",
+        choices=["none", "x", "y", "z", "xy", "xz", "yz", "xyz"],
+        help="Explicitly replace PBC; omitted preserves input",
+    )
+    structure_parser.add_argument(
+        "--cell",
+        nargs="+",
+        type=float,
+        help="3 lengths, 6 cell parameters, or 9 row-major vectors in Angstrom/degrees",
+    )
+    structure_parser.add_argument(
+        "--freeze-indices",
+        help="Add whole-atom freezes using 1-based indices/ranges, e.g. 1,4-10",
+    )
 
     def _add_resolver_args(
         p: argparse.ArgumentParser, *, trajectory_output_flags: bool = True
@@ -1247,7 +1277,7 @@ Examples:
         help=(
             "File glob to match, relative to INPUT_DIR; may span directories, "
             "e.g. '*/ewald_rank_*/1.cif' or '**/*.cif'. If omitted, discovers "
-            "*.cif, *.xyz, *.vasp and POSCAR* directly in INPUT_DIR."
+            "supported structure files directly in INPUT_DIR."
         ),
     )
     batch_parser.add_argument(
@@ -2542,7 +2572,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         # `results/`), so the default names are not searched next to an
         # `--incar` that lives elsewhere; say what was searched instead of only
         # reporting that nothing was found.
-        candidates = ["POSCAR", "CONTCAR", "structure.cif", "structure.xyz"]
+        candidates = DEFAULT_STRUCTURE_NAMES
         for default in candidates:
             if Path(default).exists():
                 structure_file = default
@@ -3393,14 +3423,7 @@ def cmd_batch(args: argparse.Namespace) -> int:
             # Match the formats supported by BatchRunner/read(), not only CIF.
             # The old CLI duplicated discovery but forgot XYZ/VASP/POSCAR, so
             # valid directories were reported as empty.
-            files = sorted(
-                {
-                    *input_dir.glob("*.cif"),
-                    *input_dir.glob("*.xyz"),
-                    *input_dir.glob("*.vasp"),
-                    *input_dir.glob("POSCAR*"),
-                }
-            )
+            files = discover_structures(input_dir)
         if not files:
             if "pattern" in resolved.run_options:
                 print(f"No files matching '{pattern}' found in {input_dir}")
@@ -4043,6 +4066,22 @@ def cmd_state(args: argparse.Namespace) -> int:
     return 2
 
 
+def cmd_structure(args) -> int:
+    """Create a reusable structure without executing a model."""
+    atoms = prepare_structure(
+        args.structure,
+        args.output,
+        pbc=args.pbc,
+        cell=args.cell,
+        freeze_indices=args.freeze_indices,
+    )
+    print(
+        f"Prepared {len(atoms)} atoms; PBC={atoms.pbc.tolist()}; constraints={len(atoms.constraints)}"
+    )
+    print(f"Written to {args.output}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Main entry point: Ctrl-C anywhere resolves to exit code 130."""
     # mliport numbers GPUs like nvidia-smi (PCI bus order). CUDA defaults to
@@ -4103,6 +4142,7 @@ def _main(argv: list[str] | None = None) -> int:
 
     # Dispatch to appropriate command handler
     commands = {
+        "structure": cmd_structure,
         "run": cmd_run,
         "sp": cmd_sp,
         "opt": cmd_opt,

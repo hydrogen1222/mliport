@@ -168,11 +168,11 @@ class JsonWriter:
         # Remove None values
         output_results = {k: v for k, v in output_results.items() if v is not None}
 
+        for key in ("forces_raw_eV_A", "forces_applied_eV_A"):
+            value = results.get(key)
+            if value is not None:
+                output_results[key] = np.asarray(value, dtype=float).tolist()
         if mode == "md":
-            for key in ("forces_raw_eV_A", "forces_applied_eV_A"):
-                value = results.get(key)
-                if value is not None:
-                    output_results[key] = np.asarray(value, dtype=float).tolist()
             for key in ("configurational_stress", "total_stress"):
                 value = results.get(key)
                 if value is not None:
@@ -194,7 +194,7 @@ class JsonWriter:
                 "fmean": float(np.mean(force_mags)),
                 "frms": float(np.sqrt(np.mean(force_mags**2))),
             }
-        if mode == "md":
+        if mode in {"md", "optimization"}:
             for field, label in (
                 ("forces_raw_eV_A", "force_statistics_raw"),
                 ("forces_applied_eV_A", "force_statistics_applied"),

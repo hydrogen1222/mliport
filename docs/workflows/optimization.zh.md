@@ -108,3 +108,22 @@ print(f"Final energy: {results['energy']:.4f} eV")
 优化后的结构是**当前模型**势能面上的极小值，不一定是 DFT 的极小值。它只在同一模型身份和参考基准下有意义。如果使用了 `--cell-opt`，参考体积已发生变化，在与其他计算比较能量之前请先检查最终晶胞。
 
 常见的工作流程是：先用 MLIP 做优化，然后对 MLIP 优化后的结构做 DFT 单点计算，获取 MLIP 几何构型下的 DFT 能量。这比完整的 DFT 优化便宜得多，但几何结构的精度取决于势函数的质量。
+
+
+## 结构输入与冻结原子
+
+格式、周期性、冻结原子、电荷与自旋，以及各类计算接受哪些组合，统一写在
+[结构输入](../structure-inputs.md)。冻结 slab 时，在文件里标出冻结原子
+（POSCAR selective dynamics、CP2K `FIXED_ATOMS` 或 extXYZ `move_mask`），
+再用固定晶胞优化：
+
+```bash
+mliport opt POSCAR --model-type uma --model uma-s-1p2.pt --task oc20 --no-cell-opt
+```
+
+优化会检查整原子和分量冻结的位移，JSON 同时包含原始力和约束后的力；单点输出
+原始力。约束与变胞优化的组合会被拒绝。
+
+CIF 和普通 XYZ 没有冻结标记，POSCAR 也无法表示“孤立”。可以先用
+[`mliport structure`](../structure-inputs.md)生成一个可重复使用的 TRAJ，
+再作为输入。

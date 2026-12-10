@@ -17,7 +17,6 @@ from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
 from ase.constraints import FixAtoms
-from ase.io import read as ase_read
 from textual.containers import Container, Horizontal, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import (
@@ -30,6 +29,8 @@ from textual.widgets import (
     Static,
     Switch,
 )
+
+from mliport.structure_io import read_structure as ase_read
 
 if TYPE_CHECKING:
     from typing import ClassVar

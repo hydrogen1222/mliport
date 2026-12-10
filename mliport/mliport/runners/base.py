@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from mliport.protocols import CancellationRequested, ProgressEvent
+from mliport.structure_io import resolve_electronic_state
 from mliport.timing import RunTiming, append_timing_to_outputs, timing_log_lines
 
 if TYPE_CHECKING:
@@ -302,14 +303,8 @@ class BaseRunner(ABC):
         atoms = atoms.copy()
         task = self.calculator.task
 
-        # Explicit CLI/TUI/INCAR values override metadata embedded in the
-        # structure. If omitted, preserve the structure value and let the
-        # task-specific defaults below fill only missing fields.
-        if self.charge is not None:
-            atoms.info["charge"] = self.charge
-        if self.spin is not None:
-            atoms.info["spin"] = self.spin
-
+        # Explicit CLI/TUI/INCAR charge/spin override what the structure file
+        # declares; ``resolve_electronic_state`` applies them per task below.
         # Periodic vs molecular task classification. UMA tasks (omat/oc20/...)
         # and the generic 'bulk' are periodic; 'omol'/'molecule' are not.
         PERIODIC_TASKS = {"omat", "oc20", "oc25", "odac", "omc", "bulk"}
@@ -334,6 +329,9 @@ class BaseRunner(ABC):
                 )
             else:
                 raise ValueError("Invalid cell: zero volume. Check input structure.")
+            resolve_electronic_state(
+                atoms, task=task, molecular=False, charge=self.charge, spin=self.spin
+            )
         elif task in MOLECULAR_TASKS:
             if pbc.any():
                 raise ValueError(
@@ -350,24 +348,45 @@ class BaseRunner(ABC):
             if atoms.cell.rank < 3:
                 atoms.center(vacuum=6.0)
                 self.log("Added a 6 Å vacuum cell for the non-periodic molecule.")
-            if task == "omol":
-                # UMA omol reads atoms.info["charge"] (total charge) and
-                # atoms.info["spin"] (spin *multiplicity*, 1 = singlet).
-                # FAIRChemCalculator already defaults these to 0 / 1, but set
-                # them explicitly so the run is deterministic.
-                atoms.info.setdefault("charge", 0)
-                atoms.info.setdefault("spin", 1)
-            else:
-                # Generic molecular engines (MACE/DPA/GRACE). MACE reads
-                # atoms.info["spin"] as *total spin* (number of unpaired
-                # electrons, 0 = singlet) -- NOT multiplicity -- so injecting a
-                # blanket default spin=1 would wrongly force a doublet radical
-                # on spin-enabled MACE models. Only default the total charge.
-                atoms.info.setdefault("charge", 0)
+            # UMA omol reads atoms.info["charge"] (total charge) and
+            # atoms.info["spin"] (spin *multiplicity*, 1 = singlet). Generic
+            # MACE reads atoms.info["spin"] as *total spin* (unpaired
+            # electrons), so no blanket default is injected for it.
+            resolve_electronic_state(
+                atoms, task=task, molecular=True, charge=self.charge, spin=self.spin
+            )
         else:
             raise ValueError(f"Unknown task {task!r}; refusing to infer PBC semantics.")
 
         return atoms
+
+    def _write_contcar(self, atoms: Atoms, *, energy: float, forces: Any) -> None:
+        """Write ``structure.traj`` and, when it can carry the input, CONTCAR.
+
+        The ASE snapshot keeps PBC, electronic state and every supported
+        constraint.  POSCAR selective dynamics can only express whole-atom and
+        fractional freezes, so for Cartesian-component constraints CONTCAR is
+        withheld (loudly) rather than written with the freeze silently lost.
+        """
+        import warnings  # noqa: PLC0415
+
+        from mliport.writers.contcar import ContcarWriter  # noqa: PLC0415
+
+        writer = ContcarWriter()
+        snapshot = self.output_dir / "structure.traj"
+        carries_constraints = writer.write_snapshot(atoms, snapshot)
+        self.log(f"ASE structure snapshot written to: {snapshot}")
+        if not carries_constraints:
+            message = (
+                "CONTCAR not written: POSCAR cannot represent this structure's "
+                "frozen coordinates; use structure.traj"
+            )
+            self.log(f"WARNING: {message}")
+            warnings.warn(message, UserWarning, stacklevel=2)
+            return
+        contcar_path = self.output_dir / "CONTCAR"
+        writer.write_with_energy(atoms, contcar_path, energy=energy, forces=forces)
+        self.log(f"CONTCAR written to: {contcar_path}")
 
     def _get_calculator(self) -> Calculator:
         """Get ASE calculator instance.

@@ -120,7 +120,9 @@ mliport template sp --output INCAR.neutral   # backend-neutral, MODEL_TYPE=REQUI
 ### 任务文件夹
 
 推荐的日常用法是一个任务一个文件夹：`INCAR.mliport` 和结构文件（`POSCAR`、`CONTCAR`、
-`structure.cif` 或 `structure.xyz`）放在一起。这样 `mliport run` 不需要任何参数：
+`structure.cif`、`structure.xyz`、`structure.traj`、`structure.gjf`、`structure.inp`、
+`structure.restart` 或 `structure.pdb`，详见[结构输入](structure-inputs.md)）放在一起。
+这样 `mliport run` 不需要任何参数：
 
 ```bash
 cd LiDS-on-LPSC

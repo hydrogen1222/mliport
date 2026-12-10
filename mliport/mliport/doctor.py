@@ -438,7 +438,7 @@ import numpy as np
 request = {request!r}
 payload = {{"ok": False}}
 try:
-    from ase.io import read
+    from mliport.structure_io import read_structure as read
     from mliport.calculators.factory import CalculatorFactory
     from mliport.runners.singlepoint import SinglePointRunner
 

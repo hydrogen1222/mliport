@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from mliport.runners.base import BaseRunner
-from mliport.writers.contcar import ContcarWriter
 from mliport.writers.json_writer import JsonWriter
 from mliport.writers.outcar import OutcarWriter
 
@@ -134,7 +133,7 @@ class SinglePointRunner(BaseRunner):
         # Run calculation with error handling
         try:
             energy = atoms.get_potential_energy()
-            forces = atoms.get_forces()
+            forces = atoms.get_forces(apply_constraint=False)
         except ValueError as e:
             error_msg = str(e)
             if "No edges found" in error_msg:
@@ -255,12 +254,6 @@ class SinglePointRunner(BaseRunner):
 
         # Write CONTCAR (same as input for SP, but included for consistency)
         if self.write_contcar:
-            contcar_path = self.output_dir / "CONTCAR"
-            writer = ContcarWriter()
-            writer.write_with_energy(
-                atoms,
-                contcar_path,
-                energy=results["energy"],
-                forces=results["forces"],
+            self._write_contcar(
+                atoms, energy=results["energy"], forces=results["forces"]
             )
-            self.log(f"CONTCAR written to: {contcar_path}")

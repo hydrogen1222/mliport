@@ -37,9 +37,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ase import Atoms
-from ase.io import read
 
 from mliport.engine import CalculationEngine, EngineConfig
+from mliport.structure_io import read_structure as read
 
 if TYPE_CHECKING:
     from typing import Any

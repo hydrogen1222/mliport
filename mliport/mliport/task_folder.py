@@ -30,6 +30,12 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from mliport.structure_io import (
+    CUSTOM_SUFFIXES,
+    DEFAULT_STRUCTURE_NAMES,
+    read_structure,
+)
+
 TASK_CALC_TYPES = ("sp", "opt", "md", "neb", "confsearch")
 
 #: Source suffix -> the file name ``mliport run`` looks for (spec R5.2). The
@@ -43,6 +49,12 @@ STRUCTURE_TARGETS: dict[str, str] = {
     ".mcif": "structure.cif",
     ".xyz": "structure.xyz",
     ".extxyz": "structure.xyz",
+    ".gjf": "structure.gjf",
+    ".com": "structure.gjf",
+    ".inp": "structure.inp",
+    ".restart": "structure.restart",
+    ".traj": "structure.traj",
+    ".pdb": "structure.pdb",
 }
 
 INCAR_NAME = "INCAR.mliport"
@@ -106,14 +118,14 @@ class TaskFolder:
 def structure_target_name(source: str | Path) -> str:
     """The task-folder file name for a structure file (content unchanged)."""
     name = Path(source).name
-    if name.lower() in {"poscar", "contcar"}:
+    if name.upper().startswith(("POSCAR", "CONTCAR")):
         return "POSCAR"
     suffix = Path(source).suffix.lower()
     target = STRUCTURE_TARGETS.get(suffix)
     if target is None:
         raise TaskFolderError(
             f"Cannot tell what kind of structure {name!r} is. Use a POSCAR-like "
-            "file, a .cif, a .vasp or an .xyz/.extxyz file."
+            "file, CIF, XYZ, extXYZ, GJF, INP, RESTART, TRAJ or PDB."
         )
     return target
 
@@ -307,6 +319,12 @@ def create_task_folder(
     if not source.is_file():
         raise TaskFolderError(f"Structure file not found: {source}")
     target_name = structure_target_name(source)
+    if source.suffix.lower() in CUSTOM_SUFFIXES:
+        # Verify self-contained geometry before moving to a task folder.
+        try:
+            read_structure(source)
+        except (ValueError, OSError) as exc:
+            raise TaskFolderError(str(exc)) from exc
 
     folder = Path(destination).expanduser()
     if folder.exists() and not folder.is_dir():
@@ -401,7 +419,7 @@ def run_task_folder(folder: str | Path) -> int:
 
 def _task_folder_structure(folder: Path) -> Path | None:
     """The structure file ``run`` discovers in ``folder`` (POSCAR first)."""
-    for name in ("POSCAR", "CONTCAR", "structure.cif", "structure.xyz"):
+    for name in DEFAULT_STRUCTURE_NAMES:
         candidate = folder / name
         if candidate.is_file():
             return candidate
@@ -458,7 +476,6 @@ def submit_task_folder(
         TaskFolderError: the folder has unfilled placeholders, invalid config,
             a missing structure, or the job could not be submitted.
     """
-    from ase.io import read  # noqa: PLC0415
 
     from mliport.config.resolver import resolve_config  # noqa: PLC0415
     from mliport.config.settings import load_settings  # noqa: PLC0415
@@ -472,7 +489,7 @@ def submit_task_folder(
     structure = _task_folder_structure(path)
     if structure is None:
         raise TaskFolderError(
-            f"No structure file ({', '.join(('POSCAR', 'CONTCAR', 'structure.cif', 'structure.xyz'))}) was found in {path}."
+            f"No structure file ({', '.join(DEFAULT_STRUCTURE_NAMES)}) was found in {path}."
         )
 
     from mliport.config.incar import IncarConfig  # noqa: PLC0415
@@ -489,7 +506,7 @@ def submit_task_folder(
     resolved = resolve_config(
         calc_type=calc_type, incar=config, settings=load_settings(cwd=path)
     )
-    atoms = read(structure)
+    atoms = read_structure(structure)
     command = task_folder_command(path, structure=structure)
     # The leased worker maps a physical UUID to a logical cuda:0 by rewriting
     # argv --device. Without an explicit flag an INCAR cuda:N would defeat

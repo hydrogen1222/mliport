@@ -34,6 +34,7 @@ PAGES = (
     "test-systems",
     "installation",
     "configuration",
+    "structure-inputs",
     "incar",
     "models",
     "backends/index",

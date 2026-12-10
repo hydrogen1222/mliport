@@ -21,13 +21,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
 
 import numpy as np
-from ase.constraints import FixSymmetry
+from ase.constraints import FixAtoms, FixCartesian, FixScaled, FixSymmetry
 from ase.filters import FrechetCellFilter
 from ase.optimize import BFGS, FIRE, LBFGS
 
 from mliport.protocols import CancellationRequested
 from mliport.runners.base import BaseRunner
-from mliport.writers.contcar import ContcarWriter
 from mliport.writers.json_writer import JsonWriter
 from mliport.writers.oszicar import OszicarWriter
 from mliport.writers.outcar import OutcarWriter
@@ -179,6 +178,27 @@ class OptimizationRunner(BaseRunner):
 
         # Prepare atoms
         atoms = self._prepare_atoms(atoms)
+        if self.cell_opt and atoms.constraints:
+            raise ValueError(
+                "Cell optimization with input constraints is not validated; use positions-only optimization"
+            )
+        fixed = sorted(
+            {
+                int(i)
+                for c in atoms.constraints
+                if type(c) is FixAtoms
+                for i in c.get_indices()
+            }
+        )
+        fixed_positions = atoms.positions[fixed].copy()
+        axis_constraints = [
+            c for c in atoms.constraints if type(c) in (FixScaled, FixCartesian)
+        ]
+        initial_positions = atoms.positions.copy()
+        initial_scaled = atoms.get_scaled_positions(wrap=False).copy()
+        self.log(
+            f"Input constraints: {len(atoms.constraints)}; fully frozen atoms: {len(fixed)}"
+        )
 
         # Apply symmetry constraint
         if self.fix_symmetry:
@@ -219,6 +239,10 @@ class OptimizationRunner(BaseRunner):
             step = opt.nsteps
             energy = atoms.get_potential_energy()
             forces = atoms.get_forces()
+            forces_raw = atoms.get_forces(apply_constraint=False)
+            self._check_finite(
+                atoms, energy, forces_raw, context="optimization raw forces"
+            )
 
             # Abort on NaN/inf before it pollutes the trajectory/outputs.
             self._check_finite(
@@ -230,6 +254,7 @@ class OptimizationRunner(BaseRunner):
                     "step": step,
                     "energy": energy,
                     "forces": forces.copy(),
+                    "forces_raw_eV_A": forces_raw.copy(),
                     "natoms": len(atoms),
                 }
             )
@@ -286,6 +311,27 @@ class OptimizationRunner(BaseRunner):
             energy = atoms.get_potential_energy()
             forces = atoms.get_forces()
             self._check_finite(atoms, energy, forces, context="optimization final")
+            forces_raw = atoms.get_forces(apply_constraint=False)
+            self._check_finite(
+                atoms, energy, forces_raw, context="optimization final raw forces"
+            )
+            if not np.allclose(
+                atoms.positions[fixed], fixed_positions, atol=1e-10, rtol=0
+            ):
+                raise RuntimeError("Frozen atoms moved during optimization")
+            for constraint in axis_constraints:
+                indices = constraint.get_indices()
+                if type(constraint) is FixScaled:
+                    delta = (
+                        atoms.get_scaled_positions(wrap=False)[indices]
+                        - initial_scaled[indices]
+                    )
+                else:
+                    delta = atoms.positions[indices] - initial_positions[indices]
+                if not np.allclose(delta[:, constraint.mask], 0, atol=1e-10, rtol=0):
+                    raise RuntimeError(
+                        "Frozen coordinate components moved during optimization"
+                    )
             stress = None
             if self.calculator.has_stress and atoms.pbc.any():
                 stress = atoms.get_stress()
@@ -312,6 +358,8 @@ class OptimizationRunner(BaseRunner):
         results = {
             "energy": energy,
             "forces": forces,
+            "forces_raw_eV_A": forces_raw,
+            "forces_applied_eV_A": forces,
             "stress": stress,
             "nsteps": opt.nsteps,
             "converged": converged,
@@ -416,13 +464,5 @@ class OptimizationRunner(BaseRunner):
             )
             self.log(f"JSON results written to: {json_path}")
 
-        # Write CONTCAR (optimized structure)
-        contcar_path = self.output_dir / "CONTCAR"
-        writer = ContcarWriter()
-        writer.write_with_energy(
-            atoms,
-            contcar_path,
-            energy=results["energy"],
-            forces=results["forces"],
-        )
-        self.log(f"CONTCAR written to: {contcar_path}")
+        # Write CONTCAR (optimized structure) and the reusable ASE snapshot
+        self._write_contcar(atoms, energy=results["energy"], forces=results["forces"])
