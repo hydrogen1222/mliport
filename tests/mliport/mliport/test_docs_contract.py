@@ -414,9 +414,26 @@ _LAUNCHER = re.compile(r"^(?:\./)?(?:bin/)?mliport(?:-[a-z]+)?\s+")
 #: First positional tokens that follow ``mliport`` and are real subcommands.
 _MIPORT_SUBCOMMANDS = frozenset(
     {
-        "structure", "run", "sp", "opt", "md", "neb", "confsearch", "batch",
-        "config", "template", "tui", "convert-xdatcar", "analyze", "queue",
-        "doctor", "setup", "jobs", "kill", "clean", "state",
+        "structure",
+        "run",
+        "sp",
+        "opt",
+        "md",
+        "neb",
+        "confsearch",
+        "batch",
+        "config",
+        "template",
+        "tui",
+        "convert-xdatcar",
+        "analyze",
+        "queue",
+        "doctor",
+        "setup",
+        "jobs",
+        "kill",
+        "clean",
+        "state",
     }
 )
 
