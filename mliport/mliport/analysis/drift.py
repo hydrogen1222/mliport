@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 
     from mliport.analysis.dataset import TrajectoryDataset
 
+#: Working-memory target (bytes) for one frame block of the drift reduction.
+_BLOCK_TARGET_BYTES = 256 * 1024**2
+
 DRIFT_MODES = ("none", "arithmetic_mean", "mass_weighted_com")
 DRIFT_REFERENCES = ("none", "nonmobile", "all", "indices")
 
@@ -84,11 +87,20 @@ def drift_displacement(
     positions = np.asarray(continuous_positions_A, dtype=float)
     if mode == "none" or len(reference) == 0:
         return np.zeros((positions.shape[0], 3), dtype=float)
-    displacement = positions[:, reference] - positions[0, reference]
-    if mode == "arithmetic_mean":
-        return np.mean(displacement, axis=1)
+    # Each frame's drift depends only on that frame, so frames are processed in
+    # blocks: the (frames, reference atoms, 3) displacement array is never
+    # materialised for the whole trajectory.
+    origin = positions[0, reference]
     weights = np.asarray(masses, dtype=float)[reference]
-    return np.average(displacement, axis=1, weights=weights)
+    block = max(1, _BLOCK_TARGET_BYTES // max(1, len(reference) * 3 * 8 * 3))
+    drift = np.empty((positions.shape[0], 3), dtype=float)
+    for lo in range(0, positions.shape[0], block):
+        displacement = positions[lo : lo + block][:, reference] - origin
+        if mode == "arithmetic_mean":
+            drift[lo : lo + block] = np.mean(displacement, axis=1)
+        else:
+            drift[lo : lo + block] = np.average(displacement, axis=1, weights=weights)
+    return drift
 
 
 def drift_semantics(
@@ -147,10 +159,20 @@ def system_com_drift_diagnostics(
     """
     positions = np.asarray(continuous_positions_A, dtype=float)
     weights = np.asarray(masses, dtype=float)
-    com = np.average(positions, axis=1, weights=weights)
+    # Every per-frame quantity depends on that frame alone, so frames are
+    # reduced in blocks: the weighted copy of all atoms and the mobile
+    # displacement array are never materialised for the whole trajectory.
+    n_frames = positions.shape[0]
+    com = np.empty((n_frames, 3), dtype=float)
+    mobile_msd = np.empty(n_frames, dtype=float)
+    origin = positions[0, mobile]
+    block = max(1, _BLOCK_TARGET_BYTES // max(1, positions.shape[1] * 3 * 8 * 3))
+    for lo in range(0, n_frames, block):
+        chunk = positions[lo : lo + block]
+        com[lo : lo + block] = np.average(chunk, axis=1, weights=weights)
+        mobile_disp = chunk[:, mobile] - origin
+        mobile_msd[lo : lo + block] = np.mean(np.sum(mobile_disp**2, axis=2), axis=1)
     com_sq = np.sum((com - com[0]) ** 2, axis=1)
-    mobile_disp = positions[:, mobile] - positions[0, mobile]
-    mobile_msd = np.mean(np.sum(mobile_disp**2, axis=2), axis=1)
     final_mobile = float(mobile_msd[-1])
     final_com = float(com_sq[-1])
     max_com = float(np.sqrt(np.max(com_sq)))

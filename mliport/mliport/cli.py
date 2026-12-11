@@ -807,6 +807,16 @@ Examples:
         help="Interval for saving trajectory frames (default: 10).",
     )
     md_parser.add_argument(
+        "--raw-forces-storage",
+        choices=["json", "binary"],
+        default=None,
+        help=(
+            "Store raw (unprojected) forces in trajectory.traj as 'json' "
+            "(info field, default) or 'binary' (exact float64 ULM field, ~35%% "
+            "smaller; read with mliport.trajectory_forces)."
+        ),
+    )
+    md_parser.add_argument(
         "--pre-relax",
         action=argparse.BooleanOptionalAction,
         default=None,
@@ -1550,6 +1560,16 @@ Examples:
     _analysis_range_options(msd_parser)
     msd_parser.add_argument("--mobile", dest="mobile_species", required=True)
     msd_parser.add_argument(
+        "--stride",
+        type=int,
+        default=None,
+        help=(
+            "Keep every N-th frame (counted from --start-frame). The lag grid "
+            "becomes N times coarser and only the kept frames are held in "
+            "memory; recorded in the analysis request."
+        ),
+    )
+    msd_parser.add_argument(
         "--axes", default="xyz", help="One or comma-separated x/y/z/xy/xz/yz/xyz"
     )
     msd_parser.add_argument(
@@ -2202,6 +2222,7 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
             "seed",
             "velocity_policy",
             "com_policy",
+            "raw_forces_storage",
             "fmax_abort",
         ):
             value = getattr(args, key, None)

@@ -329,7 +329,14 @@ _FRAME_INFO_KEYS = (
 
 @dataclass(slots=True)
 class _CollectedFrames:
-    """Array form of a frame sequence (see :func:`_collect_frames`)."""
+    """Array form of a frame sequence (see :func:`_collect_frames`).
+
+    ``positions`` (and ``velocities``) hold one row per *stored* frame. When a
+    frame selection was given, only the selected frames are stored while every
+    cheap per-frame quantity (cells, energies, ``info`` ...) covers *all*
+    ``total`` frames, so time axes, steps and phases are still validated on the
+    complete trajectory before :meth:`subset` reduces it.
+    """
 
     symbols: tuple[str, ...]
     masses: np.ndarray
@@ -342,9 +349,13 @@ class _CollectedFrames:
     energies: np.ndarray | None
     stresses: np.ndarray | None
     info: dict[str, list[Any]]
+    total: int | None = None
+    selection: np.ndarray | None = None
 
     @property
     def nframes(self) -> int:
+        if self.total is not None:
+            return int(self.total)
         return int(self.positions.shape[0])
 
     def info_values(self, key: str) -> list[Any] | None:
@@ -354,20 +365,81 @@ class _CollectedFrames:
             return None
         return values
 
+    def subset(self) -> _CollectedFrames:
+        """The stored frames only, as an ordinary (unselected) collection."""
+        if self.selection is None:
+            return self
+        chosen = self.selection
 
-def _collect_frames(frames: Iterable[Atoms]) -> _CollectedFrames | None:
-    """Reduce frames to arrays one frame at a time; ``None`` for no frames."""
+        def take(value):
+            return None if value is None else value[chosen]
+
+        return _CollectedFrames(
+            symbols=self.symbols,
+            masses=self.masses,
+            pbc=self.pbc,
+            positions=self.positions,
+            cells=self.cells[chosen],
+            velocities=self.velocities,
+            kinetic_energies=take(self.kinetic_energies),
+            temperatures=take(self.temperatures),
+            energies=take(self.energies),
+            stresses=take(self.stresses),
+            info={
+                key: [values[index] for index in chosen]
+                for key, values in self.info.items()
+            },
+        )
+
+
+def _collect_frames(
+    frames: Iterable[Atoms],
+    *,
+    select: range | None = None,
+    expected_kept: int | None = None,
+    keep_velocities: bool = True,
+) -> _CollectedFrames | None:
+    """Reduce frames to arrays one frame at a time; ``None`` for no frames.
+
+    ``select`` stores the heavy per-atom arrays (positions, velocities) only for
+    the listed frame indices; ``expected_kept`` (the number of selected frames
+    when it is known up front) lets those arrays be filled in place instead of
+    being collected in a list and stacked, which would hold two copies of the
+    trajectory at once. ``keep_velocities=False`` still evaluates the kinetic
+    energy and temperature but does not keep the velocity array.
+    """
     symbols: tuple[str, ...] | None = None
     masses = pbc = None
     natoms = 0
-    positions: list[np.ndarray] = []
+    kept = 0
+    total = 0
+    position_rows: list[np.ndarray] = []
+    position_buffer: np.ndarray | None = None
+    velocity_rows: list[np.ndarray] = []
+    velocity_buffer: np.ndarray | None = None
     cells: list[np.ndarray] = []
-    velocities: list[np.ndarray] | None = []
+    have_momenta = True
     kinetic: list[float] | None = []
     temperatures: list[float] | None = []
     energies: list[float] | None = []
     stresses: list[np.ndarray] | None = []
     info: dict[str, list[Any]] = {key: [] for key in _FRAME_INFO_KEYS}
+
+    def store(rows, buffer, value):
+        # Fill a preallocated block when the number of kept frames is known.
+        if buffer is None and expected_kept is not None and expected_kept > 0:
+            buffer = np.empty((expected_kept, *value.shape), dtype=float)
+        if buffer is not None and kept < len(buffer):
+            buffer[kept] = value
+        elif buffer is not None:
+            # More frames than announced: fall back to a list, never drop data.
+            rows.extend(buffer[: len(buffer)])
+            rows.append(np.array(value, dtype=float, copy=True))
+            buffer = None
+        else:
+            rows.append(np.array(value, dtype=float, copy=True))
+        return buffer
+
     for index, atoms in enumerate(frames):
         if symbols is None:
             symbols = tuple(atoms.get_chemical_symbols())
@@ -380,21 +452,31 @@ def _collect_frames(frames: Iterable[Atoms]) -> _CollectedFrames | None:
             raise ValueError(f"Frame {index} changes atom identity/order")
         if not np.array_equal(np.asarray(atoms.pbc, bool), pbc):
             raise ValueError(f"Frame {index} changes PBC flags")
-        positions.append(np.array(atoms.positions, dtype=float, copy=True))
+        total += 1
+        store_this = select is None or index in select
+        if store_this:
+            position_buffer = store(position_rows, position_buffer, atoms.positions)
         cells.append(np.array(atoms.cell.array, dtype=float, copy=True))
         for key in _FRAME_INFO_KEYS:
             info[key].append(atoms.info.get(key))
-        if velocities is not None and atoms.has("momenta"):
+        if have_momenta and atoms.has("momenta"):
             # ASE's internal time unit is not fs. Keep the analysis
             # contract explicit instead of labelling raw ASE values as
             # A/fs and silently scaling VACF-derived quantities.
-            velocities.append(
-                np.asarray(atoms.get_velocities(), dtype=float) * units.fs
-            )
+            if store_this and keep_velocities:
+                velocity_buffer = store(
+                    velocity_rows,
+                    velocity_buffer,
+                    np.asarray(atoms.get_velocities(), dtype=float) * units.fs,
+                )
             kinetic.append(float(atoms.get_kinetic_energy()))
             temperatures.append(float(atoms.get_temperature()))
         else:
-            velocities = kinetic = temperatures = None
+            have_momenta = False
+            velocity_rows, velocity_buffer = [], None
+            kinetic = temperatures = None
+        if store_this:
+            kept += 1
         results = getattr(atoms.calc, "results", {}) if atoms.calc else {}
         energy = results.get("energy", results.get("free_energy"))
         if energy is None:
@@ -418,19 +500,101 @@ def _collect_frames(frames: Iterable[Atoms]) -> _CollectedFrames | None:
     def stack(rows):
         return None if rows is None else np.asarray(rows, dtype=float)
 
+    def assemble(rows, buffer):
+        if buffer is not None:
+            return buffer[:kept] if kept < len(buffer) else buffer
+        return np.asarray(rows, dtype=float).reshape(kept, natoms, 3)
+
+    velocities = None
+    if have_momenta and keep_velocities and kept:
+        velocities = assemble(velocity_rows, velocity_buffer)
     return _CollectedFrames(
         symbols=symbols,
         masses=masses,
         pbc=pbc,
-        positions=np.asarray(positions, dtype=float),
+        positions=assemble(position_rows, position_buffer),
         cells=np.asarray(cells, dtype=float),
-        velocities=stack(velocities),
+        velocities=velocities,
         kinetic_energies=stack(kinetic),
         temperatures=stack(temperatures),
         energies=stack(energies),
         stresses=stack(stresses),
         info=info,
+        total=total,
+        selection=(
+            None
+            if select is None
+            else np.arange(
+                select.start, min(select.stop, total), select.step, dtype=int
+            )
+        ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SourceShape:
+    """Frame/atom counts of a ``.traj`` source, read without loading it."""
+
+    nframes: int
+    symbols: tuple[str, ...]
+    declared_convention: str | None
+
+    @property
+    def natoms(self) -> int:
+        return len(self.symbols)
+
+
+def peek_source_shape(source: str | Path) -> SourceShape | None:
+    """Frame count, species and declared position convention of a ``.traj``.
+
+    Only the file index and the first frame are read.  ``None`` for formats
+    whose length is not known without parsing them (XDATCAR, extxyz).
+    """
+
+    run_dir, source_path = _discover_source(source)
+    if source_path.suffix.lower() != ".traj":
+        return None
+    with Trajectory(source_path, mode="r") as trajectory:
+        nframes = len(trajectory)
+        if nframes == 0:
+            return None
+        symbols = tuple(trajectory[0].get_chemical_symbols())
+    declared = (_read_json(run_dir / "artifacts.json").get("trajectory") or {}).get(
+        "positions_convention"
+    )
+    return SourceShape(
+        nframes=nframes,
+        symbols=symbols,
+        declared_convention=None if declared is None else str(declared).lower(),
+    )
+
+
+def _reject_neb_band(frame_info: dict[str, list[Any]], metadata: dict[str, Any]):
+    """Refuse a reaction-coordinate image set; it is not a time trajectory."""
+    frame_kinds = set(frame_info.get("trajectory_kind", []))
+    artifact_kind = (metadata.get("artifacts") or {}).get("trajectory_kind")
+    if "neb_band" in frame_kinds or artifact_kind == "neb_band":
+        from mliport.analysis.validation import (  # noqa: PLC0415
+            InvalidTrajectoryError,
+        )
+
+        raise InvalidTrajectoryError(
+            "trajectory_kind='neb_band' is a reaction-coordinate image set, "
+            "not a time trajectory; MSD, VACF, kinisi, GEMDAT, and other "
+            "trajectory analyses are forbidden"
+        )
+
+
+def _announced_frame_count(path: Path) -> int | None:
+    """Number of frames a ``.traj`` announces without reading any of them."""
+    if path.suffix.lower() != ".traj":
+        return None
+    with Trajectory(path, mode="r") as trajectory:
+        return len(trajectory)
+
+
+#: Upper bound used for an open-ended frame range before the length is known.
+_OPEN_END = 2**62
 
 
 def _parse_step_column(rows, key: str, *, source: str) -> np.ndarray | None:
@@ -762,12 +926,24 @@ class TrajectoryDataset:
         frame_interval_fs: float | None = None,
         md_timestep_fs: float | None = None,
         frame_stride_steps: int | None = None,
+        frame_selection: tuple[int | None, int | None, int] | None = None,
+        keep_velocities: bool = True,
     ) -> TrajectoryDataset:
         """Load an mliport run, ASE trajectory, or XDATCAR.
 
         Explicit function arguments override metadata only after consistency
         checks.  A missing time axis is never fabricated from a median frame
         difference.
+
+        ``frame_selection=(start, stop, stride)`` keeps only the frames
+        ``range(start, stop, stride)`` in memory.  The time axis, steps, phases
+        and thermodynamic columns are still validated on the complete
+        trajectory first and then reduced exactly as
+        :meth:`slice_frames` would, so the result equals
+        ``load(...).slice_frames(range(start, stop, stride))`` while the
+        discarded frames' coordinates are never stored.  ``keep_velocities=False``
+        omits the velocity array (kinetic energy and temperature are still
+        derived), for analyses that never read velocities.
         """
 
         run_dir, source_path = _discover_source(source)
@@ -793,11 +969,45 @@ class TrajectoryDataset:
                     f"frame_stride_steps={frame_stride_steps!r} conflicts with the "
                     f"native GPUMD dump interval ({native.dump_interval})"
                 )
-        frames = _collect_frames(_iter_frames(source_path))
+        select: range | None = None
+        selection_bounds: tuple[int, int | None] | None = None
+        if frame_selection is not None:
+            sel_start, sel_stop, sel_step = frame_selection
+            if int(sel_step) < 1:
+                raise ValueError("frame stride must be >= 1")
+            lower = 0 if sel_start is None else int(sel_start)
+            if lower < 0:
+                raise ValueError(f"Invalid frame range start {lower}")
+            select = range(
+                lower, _OPEN_END if sel_stop is None else int(sel_stop), int(sel_step)
+            )
+            selection_bounds = (lower, None if sel_stop is None else int(sel_stop))
+        announced = _announced_frame_count(source_path)
+        expected_kept: int | None = None
+        if announced is not None:
+            expected_kept = (
+                announced
+                if select is None
+                else len(range(select.start, min(select.stop, announced), select.step))
+            )
+        frames = _collect_frames(
+            _iter_frames(source_path),
+            select=select,
+            expected_kept=expected_kept,
+            keep_velocities=keep_velocities,
+        )
         if frames is None:
             raise ValueError(f"Trajectory contains no frames: {source_path}")
         if native is not None:
             _check_native_frames(native, frames)
+        if selection_bounds is not None:
+            lower, upper_bound = selection_bounds
+            upper = frames.nframes if upper_bound is None else upper_bound
+            if upper > frames.nframes or lower >= upper:
+                raise ValueError(
+                    f"Invalid frame range [{lower}, {upper}) for "
+                    f"{frames.nframes} frames"
+                )
 
         artifacts = _read_json(run_dir / "artifacts.json")
         resolved = _read_json(run_dir / "resolved_config.json")
@@ -998,6 +1208,36 @@ class TrajectoryDataset:
         }
         if native is not None:
             metadata["gpumd_manifest"] = native.manifest
+        if frames.selection is not None:
+            # Everything above was validated on the complete trajectory; reduce
+            # it to the stored frames exactly as ``slice_frames`` would.
+            _reject_neb_band(frames.info, metadata)
+            chosen = frames.selection
+            total = frames.nframes
+            source_steps = steps
+            original_stride = stride
+            explicit_times = None if explicit_times is None else explicit_times[chosen]
+            steps = None if steps is None else steps[chosen]
+            phases = None if phases is None else phases[chosen]
+            stride = _uniform_integer_step(steps)
+            if stride is None and source_steps is None:
+                index_stride = _uniform_integer_step(chosen)
+                if original_stride is not None and index_stride is not None:
+                    stride = int(original_stride) * index_stride
+            thermo = {
+                key: np.asarray(value)[chosen]
+                for key, value in thermo.items()
+                if len(value) == total
+            }
+            metadata = dict(metadata)
+            metadata["transformations"] = [
+                {
+                    "operation": "frame_slice",
+                    "source_nframes": total,
+                    "selected_indices": chosen.tolist(),
+                },
+            ]
+            frames = frames.subset()
         return cls._from_collected(
             frames,
             run_dir=run_dir,
@@ -1028,18 +1268,7 @@ class TrajectoryDataset:
         metadata: dict[str, Any],
         thermodynamics: dict[str, np.ndarray],
     ) -> TrajectoryDataset:
-        frame_kinds = set(frames.info.get("trajectory_kind", []))
-        artifact_kind = (metadata.get("artifacts") or {}).get("trajectory_kind")
-        if "neb_band" in frame_kinds or artifact_kind == "neb_band":
-            from mliport.analysis.validation import (  # noqa: PLC0415
-                InvalidTrajectoryError,
-            )
-
-            raise InvalidTrajectoryError(
-                "trajectory_kind='neb_band' is a reaction-coordinate image set, "
-                "not a time trajectory; MSD, VACF, kinisi, GEMDAT, and other "
-                "trajectory analyses are forbidden"
-            )
+        _reject_neb_band(frames.info, metadata)
         symbols = frames.symbols
         masses = frames.masses
         pbc = frames.pbc
@@ -1047,6 +1276,7 @@ class TrajectoryDataset:
         cells = frames.cells
         nframes = frames.nframes
         has_velocities = frames.velocities is not None
+        has_momenta = frames.kinetic_energies is not None
         has_energies = frames.energies is not None
         has_stresses = frames.stresses is not None
 
@@ -1061,11 +1291,11 @@ class TrajectoryDataset:
         if potential is None and has_energies:
             potential = frames.energies
         kinetic = thermo_column("kinetic_energy_eV")
-        if kinetic is None and has_velocities:
+        if kinetic is None and has_momenta:
             kinetic = frames.kinetic_energies
         total = thermo_column("total_energy_eV")
         temperature = thermo_column("temperature_K")
-        if temperature is None and has_velocities:
+        if temperature is None and has_momenta:
             temperature = frames.temperatures
         if total is None and potential is not None and kinetic is not None:
             total = potential + kinetic
@@ -1191,8 +1421,29 @@ class TrajectoryDataset:
         if len(selected) > 1 and np.any(np.diff(selected) <= 0):
             raise ValueError("Frame selection must be strictly increasing")
 
+        # An evenly spaced selection is a basic slice: a read-only view of the
+        # same buffer, not a trajectory-sized copy.
+        spacing = np.diff(selected)
+        progression = len(selected) == 1 or bool(np.all(spacing == spacing[0]))
+        frame_slice = (
+            slice(
+                int(selected[0]),
+                int(selected[-1]) + 1,
+                int(spacing[0]) if len(selected) > 1 else 1,
+            )
+            if progression
+            else None
+        )
+
         def take(value):
-            return None if value is None else np.asarray(value)[selected]
+            if value is None:
+                return None
+            array = np.asarray(value)
+            if frame_slice is None:
+                return array[selected]
+            view = array[frame_slice]
+            view.flags.writeable = False
+            return view
 
         sliced_times = take(self.times_fs)
         sliced_steps = take(self.steps)
@@ -1224,8 +1475,8 @@ class TrajectoryDataset:
         }
         return replace(
             self,
-            positions=self.positions[selected],
-            cells=self.cells[selected],
+            positions=take(self.positions),
+            cells=take(self.cells),
             times_fs=sliced_times,
             steps=sliced_steps,
             frame_stride_steps=step_stride,
