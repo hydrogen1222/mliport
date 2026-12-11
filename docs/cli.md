@@ -154,7 +154,7 @@ calculation (`sp` or `opt`) and `--pattern` the file glob.
 | Option | Default | Description |
 |---|---|---|
 | `--calc-type` | `sp` | `sp` or `opt` |
-| `--pattern` | `*.vasp` | File glob inside the input directory |
+| `--pattern` | auto | File glob inside the input directory; when omitted mliport discovers CIF, XYZ, VASP and POSCAR files |
 | `--resume` | off | Skip already-computed structures |
 
 ## Analysis

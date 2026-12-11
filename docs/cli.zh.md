@@ -151,7 +151,7 @@ mliport batch structures/ --calc-type sp --pattern '*.cif' \
 | 选项 | 默认值 | 说明 |
 |---|---|---|
 | `--calc-type` | `sp` | `sp` 或 `opt` |
-| `--pattern` | `*.vasp` | 输入目录内的文件通配符 |
+| `--pattern` | 自动 | 输入目录内的文件通配符；省略时自动发现 CIF、XYZ、VASP 和 POSCAR 文件 |
 | `--resume` | 关 | 跳过已计算的结构 |
 
 ## 分析
