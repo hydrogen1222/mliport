@@ -117,6 +117,7 @@ it marks the region you consider diffusive for reference.
 |---|---|---|
 | `--start-frame` | — | First frame to include |
 | `--stop-frame` | — | Last frame to include |
+| `--stride` | 1 | Keep every N-th frame, counted from `--start-frame`. The lag grid becomes N times coarser; only the kept frames are read into memory. Recorded in `request.json`, so it is part of the result identity |
 | `--include-equilibration` | false | Include equilibration frames (excluded by default) |
 
 ## Interpreting results
@@ -168,6 +169,48 @@ Results are written to `<run>/analysis/msd/<analysis-id>/`:
 | `alpha.csv` | Time (ps) vs. α(t) table |
 | `msd.png`, `msd.svg` | MSD plot |
 | `alpha.png`, `alpha.svg` | Local exponent plot with consistency band |
+
+### Refitting and timings
+
+Everything except the diagnostic fit (trajectory load, drift preparation, the
+MSD estimator and the local exponent) is cached under
+`<run>/analysis/_msd_core/`. Changing only `--fit-start-ps` or `--fit-stop-ps`
+therefore skips the trajectory read and the FFT; the result's `core_cache.hit`
+says whether that happened. The cache key contains the trajectory SHA-256 and
+the sidecar hashes, the position convention and frame interval, the mobile
+selection, the drift settings and the local-exponent options, so changing any
+of them (or the trajectory itself) recomputes the core. `--force` ignores it.
+`results.json` also records `timings`: wall-clock seconds per phase, where a
+phase with a non-empty `includes` list contains those phases (do not add them).
+Hashing the source trajectory is repeated on every call by design.
+
+## Memory for large trajectories
+
+The MSD holds the selected frames of the whole trajectory in memory
+(`frames x atoms x 3 x 8 bytes`) plus the mobile-atom displacement array
+(`frames x mobile atoms x 3 x 8 bytes`) and about 1.5 GiB of working buffers.
+For an unwrapped `.traj` with `--method fft` the estimate is:
+
+| Frames | Atoms | Mobile | RAM needed |
+|---|---|---|---|
+| 5 000 | 1 000 | 500 | about 2 GiB |
+| 8 851 | 26 624 | 12 288 | about 9 GiB |
+| 20 001 | 26 624 | 12 288 | about 19 GiB |
+| 35 401 | 26 624 | 12 288 | about 32 GiB |
+
+Wrapped coordinates need several trajectory-sized temporaries while they are
+unwrapped (about 4 times the trajectory), and `--method direct` adds two
+mobile-displacement-sized buffers. Before reading any frame of a `.traj`, the
+analysis compares this estimate with the memory the process can use and, if it
+does not fit, stops with the needed and available amounts and a `--stride`
+that would fit, instead of being killed by the operating system. Use
+`--stride N` and/or `--start-frame/--stop-frame` to fit a long trajectory.
+`MLIPORT_MEMORY_CHECK=off` skips the check where the operating system reports
+memory incorrectly. For reference, the 20 001-frame, 12 288-Li case measured
+51 GB peak before the loader stopped keeping duplicate copies (issue #137).
+
+A killed analysis cannot record its own failure; the next analysis in the same
+output folder marks its stale `running` index entry as `failed`.
 
 ## Short trajectories
 
