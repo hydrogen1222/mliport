@@ -24,10 +24,9 @@
 在 MD 之前先弛豫 LGPS 结构，消除实验构型中残留的力不平衡。
 
 ```bash
-./bin/mliport-mace opt \
-  --structure lgps.cif \
+./bin/mliport-mace opt lgps.cif \
   --model-type mace \
-  --model-file path/to/mace-checkpoint.pt \
+  --model path/to/mace-checkpoint.pt \
   --fmax 0.01 \
   --max-steps 500 \
   --cell-opt \
@@ -42,10 +41,9 @@
 再记录生产轨迹。
 
 ```bash
-./bin/mliport-mace md \
-  --structure runs/lgps-opt/CONTCAR \
+./bin/mliport-mace md runs/lgps-opt/CONTCAR \
   --model-type mace \
-  --model-file path/to/mace-checkpoint.pt \
+  --model path/to/mace-checkpoint.pt \
   --ensemble NVT \
   --temp 600 \
   --timestep 1.0 \
@@ -115,11 +113,9 @@
 
 ```bash
 ./bin/mliport-mace analyze runs/lgps-nvt-600K transport \
-  --mobile Li \
-  --frame-interval-fs 1.0 \
-  --drift-reference nonmobile \
-  --drift-mode mass_weighted_com \
-  --temperature 600
+  --mobile Li --charge 1 --fit-start-ps 10 \
+  --frame-interval-fs 1.0 --temperature-K 600 \
+  --drift-reference nonmobile --drift-mode mass_weighted_com
 ```
 
 `summary.json` 报告 *D*（m² s⁻¹）、95% 可信区间以及通过 Nernst–Einstein 关系估算的离子电导率

@@ -408,6 +408,9 @@ def test_docs_do_not_claim_dpa_silently_picks_a_head():
 #: Shell tokens that mean a documented line is a template, not a runnable argv.
 _NOT_A_COMMAND = ("<", ">", "|", "$", "...", "path/to")
 
+#: Launchers that forward to the same CLI: ``mliport``, ``./bin/mliport-mace``, ...
+_LAUNCHER = re.compile(r"^(?:\./)?(?:bin/)?mliport(?:-[a-z]+)?\s+")
+
 #: First positional tokens that follow ``mliport`` and are real subcommands.
 _MIPORT_SUBCOMMANDS = frozenset(
     {
@@ -436,19 +439,20 @@ def _documented_mliport_commands():
                 index += 1
                 continue
             stripped = line.strip()
-            if in_fence and stripped.startswith("mliport "):
+            if in_fence and _LAUNCHER.match(stripped):
                 command = stripped
                 while command.rstrip().endswith("\\") and index + 1 < len(lines):
                     index += 1
                     command = command.rstrip()[:-1].strip() + " " + lines[index].strip()
                 index += 1
                 command = command.split("#")[0].strip()
-                tokens = command.split()
-                if len(tokens) < 2 or tokens[1] not in _MIPORT_SUBCOMMANDS:
+                body = _LAUNCHER.sub("", command).strip()
+                tokens = body.split()
+                if not tokens or tokens[0] not in _MIPORT_SUBCOMMANDS:
                     continue
                 if any(marker in command for marker in _NOT_A_COMMAND):
                     continue
-                yield path, index, command
+                yield path, index, body
                 continue
             index += 1
 
@@ -470,7 +474,7 @@ def test_documented_mliport_examples_parse(path, line_number, command):
     """
     from mliport.cli import create_parser
 
-    argv = command[len("mliport "):].split()
+    argv = command.split()
     try:
         create_parser().parse_args(argv)
     except SystemExit:  # pragma: no cover - the assertion is the point

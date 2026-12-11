@@ -31,10 +31,9 @@ MLIP 对训练集势能面的重现精度很高，但离子电导率对势垒高
 
 ```bash
 for T in 400 600 800 1000; do
-  ./bin/mliport-mace md \
-    --structure runs/lgps-opt/CONTCAR \
+  ./bin/mliport-mace md runs/lgps-opt/CONTCAR \
     --model-type mace \
-    --model-file path/to/mace-checkpoint.pt \
+    --model path/to/mace-checkpoint.pt \
     --ensemble NVT \
     --temp $T \
     --timestep 1.0 \
