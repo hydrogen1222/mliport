@@ -1051,13 +1051,24 @@ Examples:
         choices=["adsorbate", "adsorbate_and_top", "all_free"],
         default=None,
     )
-    conf_run.add_argument("--temperature-high", type=float, default=None)
-    conf_run.add_argument("--temperature-low", type=float, default=None)
-    conf_run.add_argument("--hold-ps", type=float, default=None)
-    conf_run.add_argument("--cool-ps", type=float, default=None)
-    conf_run.add_argument("--snapshot-interval-ps", type=float, default=None)
+    conf_run.add_argument(
+        "--temperature-high", dest="cs_temperature_high", type=float, default=None
+    )
+    conf_run.add_argument(
+        "--temperature-low", dest="cs_temperature_low", type=float, default=None
+    )
+    conf_run.add_argument("--hold-ps", dest="cs_hold_ps", type=float, default=None)
+    conf_run.add_argument("--cool-ps", dest="cs_cool_ps", type=float, default=None)
+    conf_run.add_argument(
+        "--snapshot-interval-ps",
+        dest="cs_snapshot_interval_ps",
+        type=float,
+        default=None,
+    )
     conf_run.add_argument("--top-k", dest="cs_top_k", type=int, default=None)
-    conf_run.add_argument("--export-window", type=float, default=None)
+    conf_run.add_argument(
+        "--export-window", dest="cs_export_window", type=float, default=None
+    )
     conf_run.add_argument(
         "--refine", dest="cs_refine", action="store_true", default=None
     )
