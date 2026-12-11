@@ -74,7 +74,8 @@ def _inputs(tmp_path: Path) -> list[str]:
 
 
 def test_confsearch_run_scalar_flags_reach_run_options(tmp_path: Path) -> None:
-    argv = _inputs(tmp_path) + [
+    argv = [
+        *_inputs(tmp_path),
         "--temperature-high",
         "450",
         "--temperature-low",
