@@ -17,6 +17,8 @@ Written directly into the output directory:
 OUTCAR                  VASP-like report of energy, forces and stress
 OSZICAR                 per-step energy and force trace (relaxation only)
 CONTCAR                 final structure (a copy of the input for a single point)
+structure.traj          ASE trajectory with the constraints and the cell
+optimization.log        FIRE/BFGS convergence trace (relaxation only)
 mliport_results.json    results plus the model's identity
 resolved_config.json    the configuration, with the source of every value
 run.log                 live log of the run
@@ -49,6 +51,11 @@ artifacts.json          manifest: files, units, observable definitions, hashes
 resolved_config.json
 run.log
 ```
+
+This is the layout of the ASE-driven MD runner. `NEP_RUNTIME=gpumd` runs GPUMD
+as one native process for the whole run and writes `manifest.json`,
+`trajectory.extxyz` and the untouched raw files under `native/` instead; that
+layout is described in [NEP](backends/nep.md).
 
 `artifacts.json` states its units and what each observable means, including
 `forces_raw_eV_A` against `forces_applied_eV_A` (after constraints) and

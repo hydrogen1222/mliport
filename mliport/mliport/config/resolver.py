@@ -835,7 +835,21 @@ def _validate_resolved(resolved: ResolvedConfig, schema: Schema) -> None:
             normalize_nep_runtime(resolved.calculator_options.get("nep_runtime")),
             resolved.calc_type,
         )
-        if "d3" in resolved.calculator_options or "d3" in resolved.run_options:
+        # ``d3`` does not belong to NEP's calculator-option table, so the
+        # resolver routes it into the settings bag. Checking only
+        # calculator_options/run_options let ``--d3`` through unapplied: the
+        # run recorded ``settings.d3 = true`` and computed without dispersion.
+        dispersion_requested = sorted(
+            key
+            for bag in (
+                resolved.calculator_options,
+                resolved.run_options,
+                resolved.settings,
+            )
+            for key in bag
+            if key == "d3" and bag[key]
+        )
+        if dispersion_requested:
             raise ValueError(
                 "DFT-D3 cannot be combined with MODEL_TYPE=nep: mliport has no "
                 "evidence that a NEP model plus a D3 correction avoids "

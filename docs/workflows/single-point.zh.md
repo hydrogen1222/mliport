@@ -82,7 +82,7 @@ energy = calculate_energy(
 | `--inference-mode` | 后端默认值 | 后端特定的精度和推理设置 |
 | `--dtype` | 后端默认值 | 浮点精度（`float32` 或 `float64`） |
 | `--write-outcar` | `true` | 写入 VASP 风格的 OUTCAR |
-| `--write-stress` | `true` | 在输出中包含应力（如果模型提供） |
+| `--write-xdatcar` | `true` | 写 VASP 风格的 XDATCAR |
 | `--overwrite` | `false` | 允许覆盖输出目录中已有的结果 |
 
 ## 输出文件

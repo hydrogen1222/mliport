@@ -28,10 +28,9 @@ Relax the LGPS structure before MD. This removes residual force imbalances
 from the experimental geometry.
 
 ```bash
-./bin/mliport-mace opt \
-  --structure lgps.cif \
+./bin/mliport-mace opt lgps.cif \
   --model-type mace \
-  --model-file path/to/mace-checkpoint.pt \
+  --model path/to/mace-checkpoint.pt \
   --fmax 0.01 \
   --max-steps 500 \
   --cell-opt \
@@ -48,10 +47,9 @@ phase of 50 ps to let the system reach thermal equilibrium before recording
 the production trajectory.
 
 ```bash
-./bin/mliport-mace md \
-  --structure runs/lgps-opt/CONTCAR \
+./bin/mliport-mace md runs/lgps-opt/CONTCAR \
   --model-type mace \
-  --model-file path/to/mace-checkpoint.pt \
+  --model path/to/mace-checkpoint.pt \
   --ensemble NVT \
   --temp 600 \
   --timestep 1.0 \
@@ -127,11 +125,9 @@ propagated uncertainty.
 
 ```bash
 ./bin/mliport-mace analyze runs/lgps-nvt-600K transport \
-  --mobile Li \
-  --frame-interval-fs 1.0 \
-  --drift-reference nonmobile \
-  --drift-mode mass_weighted_com \
-  --temperature 600
+  --mobile Li --charge 1 --fit-start-ps 10 \
+  --frame-interval-fs 1.0 --temperature-K 600 \
+  --drift-reference nonmobile --drift-mode mass_weighted_com
 ```
 
 `summary.json` reports *D* (m² s⁻¹), its 95 % credible interval, and

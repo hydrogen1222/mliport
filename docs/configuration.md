@@ -99,8 +99,10 @@ calc_type = sp
 device = cuda
 ```
 
-- A `[model:NAME]` section must declare `engine` (`uma`, `mace`, `dpa` or
-  `grace`; `fairchem` is another name for `uma`).
+- A `[model:NAME]` section must declare `engine` (`uma`, `mace`, `dpa`,
+  `grace` or `nep`; `fairchem` is another name for `uma`). A NEP alias also
+  needs `nep_runtime = ase|gpumd`, because the two runtimes differ in precision
+  and in what workflows they can run.
 - A `[profile:NAME]` section bundles calculator and run options without
   naming a model.
 - Sections named after a calculation type (`[sp]`, `[md]`, `[neb]`, …) set
@@ -259,7 +261,7 @@ The authoritative list is one command away:
 
 ```bash
 mliport config schema
-mliport config show --settings settings.ini
+mliport --settings settings.ini config show
 ```
 
 ## Output control

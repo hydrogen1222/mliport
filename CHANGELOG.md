@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **NEP + DFT-D3 is refused again instead of dropped.** `d3` is not part of
+  NEP's calculator-option table, so the resolver routed `--d3` into the settings
+  bag, and the NEP guard - which looked only at `calculator_options` and
+  `run_options` - never fired. The run then recorded `settings.d3 = true` and
+  computed without any dispersion correction. The guard now covers the settings
+  bag as well and raises the documented error. A regression test pins the
+  resolver path.
+- **Documentation drift closed against the current CLI.** The CLI reference
+  listed removed or renamed options (`--write-forces`, `--write-stress`,
+  `--n-images`, `--neb-method`, `--max-workers`, `--verbose`) and non-working
+  examples (`neb` positionals, `batch sp`, `setup --engines`, `config show
+  --settings`, tutorial `--structure/--model-file`, a `transport` example missing
+  its required `--charge/--fit-start-ps`). `[model:NAME]` aliases also accept
+  `engine = nep`. The docs contract test now parses every literal `mliport`
+  example in the docs (including `./bin/mliport-*` launchers) and checks that
+  every flag listed in `cli.md` exists in the parser.
 - **One structure reader for every entry point (#139).** `run`, `batch`, the
   queue, the TUI, NEB and confsearch read POSCAR/CONTCAR, CIF, XYZ/extXYZ, TRAJ,
   PDB, Gaussian, CP2K and ORCA inputs through `mliport.structure_io`, which keeps

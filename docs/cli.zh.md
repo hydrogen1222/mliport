@@ -8,13 +8,13 @@ mliport 是一个命令行工具。每次计算都以 `mliport <命令>` 开始�
 写在命令名之前：
 
 ```bash
-mliport [--version] [--verbose] <命令> ...
+mliport [--version] [--settings PATH] <命令> ...
 ```
 
 | 选项 | 含义 |
 |---|---|
 | `--version` | 显示版本并退出 |
-| `--verbose` | 增加日志详细程度 |
+| `--settings PATH` | 指定一个显式的 `settings.ini`（见[配置](configuration.md)） |
 
 ## 计算命令
 
@@ -51,6 +51,9 @@ mliport sp structure.vasp --model model.pt --model-type mace --task bulk \
 | `--head` | — | DPA 多任务头 |
 | `--device` | `auto` | `auto`、`cuda`、`cpu`、`cuda:N` |
 | `--output` | — | 输出目录（必需） |
+| `--write-outcar` | `true` | 写 VASP 风格的 OUTCAR |
+| `--write-xdatcar` | `true` | 写 VASP 风格的 XDATCAR |
+| `--write-trajectory` | `true` | 保留 ASE `structure.traj` |
 
 ### `mliport opt`
 
@@ -106,27 +109,31 @@ mliport md structure.vasp --model model.pt --model-type mace --task bulk \
 微动弹性带法（NEB）过渡态搜索。
 
 ```bash
-mliport neb initial.vasp final.vasp --model model.pt --model-type mace \
-  --task bulk --output runs/neb-001
+mliport neb --initial initial.vasp --final final.vasp \
+  --model model.pt --model-type mace --task bulk --output runs/neb-001
 ```
 
 | 选项 | 默认值 | 说明 |
 |---|---|---|
-| `--n-images` | 7 | 中间镜像数 |
+| `--images` | 7 | 中间镜像数（不含两端点） |
 | `--climb` | 关 | 启用爬坡镜像 NEB |
-| `--neb-method` | `improvedtangent` | NEB 方法 |
+| `--method` | `improvedtangent` | NEB 方法 |
+| `--interpolation` | `linear` | `linear` 或 `idpp` |
 | `--fmax` | 0.03 | 力收敛标准，eV/Å |
 | `--max-steps` | 1000 | 最大 NEB 步数 |
-| `--endpoint-policy` | `validate` | `validate`、`relax` 或 `none` |
+| `--endpoint-policy` | `validate` | `validate`（要求端点已弛豫）或 `relax`（先弛豫端点） |
 
 ### `mliport confsearch`
 
 构型搜索（吸附物放置 + 多周期退火 + 淬火）。
 
 ```bash
-mliport confsearch run slab.vasp adsorbate.xyz \
+mliport confsearch run --slab slab.vasp --molecule adsorbate.xyz --n-starts 8 \
   --model model.pt --model-type mace --task bulk --output runs/cs-001
 ```
+
+模式 A 把准备好的 slab+吸附物文件作为位置参数，并配合
+`--adsorbate-indices`；详见[构型搜索](workflows/confsearch.md)。
 
 子命令：`run`、`place`、`resume`、`extend`、`merge`、`export`。
 
@@ -135,14 +142,18 @@ mliport confsearch run slab.vasp adsorbate.xyz \
 对多个结构进行批量单点或优化计算。
 
 ```bash
-mliport batch sp structures/*.cif \
+mliport batch structures/ --calc-type sp --pattern '*.cif' \
   --model model.pt --model-type mace --task bulk --output runs/batch-sp
 ```
 
+位置参数是一个输入**目录**；`--calc-type` 选择计算类型（`sp` 或 `opt`），
+`--pattern` 选择目录内的文件通配符。
+
 | 选项 | 默认值 | 说明 |
 |---|---|---|
+| `--calc-type` | `sp` | `sp` 或 `opt` |
+| `--pattern` | 自动 | 输入目录内的文件通配符；省略时自动发现 CIF、XYZ、VASP 和 POSCAR 文件 |
 | `--resume` | 关 | 跳过已计算的结构 |
-| `--max-workers` | 自动 | 并行工作线程数 |
 
 ## 分析
 
@@ -172,7 +183,7 @@ mliport analyze <运行目录或轨迹> <任务> [选项]
 
 ### `mliport config`
 
-管理配置。子命令：`show`、`validate`、`resolve`。
+管理配置。子命令：`show`、`paths`、`init`、`validate`、`explain`、`schema`。
 
 ### `mliport template`
 
@@ -198,15 +209,17 @@ mliport doctor --engine mace --device auto
 
 ### `mliport setup`
 
-将后端安装到隔离的虚拟环境中。
+检测 NVIDIA 显卡并打印适配的 torch 版本与安装命令。它不安装任何东西；
+后端环境由 `scripts/install_mliport.sh` 构建。
 
 ```bash
-mliport setup --engines mace uma --device auto
+mliport setup          # 人类可读报告
+mliport setup --json   # 机器可读
 ```
 
 ### `mliport queue`
 
-后台作业管理。子命令：`submit`、`status`、`cancel`、`log`。
+后台队列管理。子命令：`submit`、`start`、`stop`、`status`、`pause`、`resume`。
 
 ### `mliport jobs`
 
@@ -220,10 +233,15 @@ mliport setup --engines mace uma --device auto
 
 清除已完成运行的中间文件。
 
-### `mliport xdatcar`
+### `mliport convert-xdatcar`
 
-在轨迹格式之间转换（XDATCAR ↔ ASE .traj）。
+在轨迹格式之间转换（XDATCAR ↔ ASE `.traj`）；见[输出文件](outputs.md)。
+
+### `mliport structure`
+
+显式重写结构的 PBC、晶胞或冻结原子集合。输入文件是位置参数，`--output` 必填；
+见[结构输入](structure-inputs.md)。
 
 ### `mliport state`
 
-查看或修改运行状态。子命令：`show`、`reset`。
+查看或迁移状态目录。子命令：`path`、`migrate`。
