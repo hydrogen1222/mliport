@@ -232,9 +232,14 @@ mliport setup --json   # 机器可读
 
 清除已完成运行的中间文件。
 
-### `mliport xdatcar`
+### `mliport convert-xdatcar`
 
-在轨迹格式之间转换（XDATCAR ↔ ASE .traj）。
+在轨迹格式之间转换（XDATCAR ↔ ASE `.traj`）；见[输出文件](outputs.md)。
+
+### `mliport structure`
+
+显式重写结构的 PBC、晶胞或冻结原子集合。输入文件是位置参数，`--output` 必填；
+见[结构输入](structure-inputs.md)。
 
 ### `mliport state`
 

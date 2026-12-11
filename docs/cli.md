@@ -236,9 +236,15 @@ Kill a running background job by ID.
 
 Remove intermediate files from a completed run.
 
-### `mliport xdatcar`
+### `mliport convert-xdatcar`
 
-Convert between trajectory formats (XDATCAR ↔ ASE .traj).
+Convert between trajectory formats (XDATCAR ↔ ASE `.traj`); see [Outputs](outputs.md).
+
+### `mliport structure`
+
+Rewrite a structure with an explicit PBC, cell or freeze set. The input file is
+a positional argument and `--output` is required; see
+[Structure inputs](structure-inputs.md).
 
 ### `mliport state`
 
