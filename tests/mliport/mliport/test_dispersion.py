@@ -295,6 +295,40 @@ def test_incar_keys_are_known_to_the_schema():
     )
 
 
+def test_nep_rejects_d3_through_the_resolver_settings_bag(tmp_path):
+    """NEP + D3 must be refused on the resolver path too, not only in the factory.
+
+    Regression: ``d3`` is not a NEP calculator option, so the resolver routes it
+    into the settings bag. The NEP guard checked only ``calculator_options`` and
+    ``run_options``, so ``--d3`` with a NEP model resolved, recorded
+    ``settings.d3 = true`` and then computed without any dispersion correction.
+    """
+    model = tmp_path / "nep.txt"
+    model.write_text("nep4 65 Ba Ti O\ncutoff 8 4 60 0\n", encoding="utf-8")
+    with pytest.raises(
+        ValueError, match="DFT-D3 cannot be combined with MODEL_TYPE=nep"
+    ):
+        resolve_config(
+            calc_type="sp",
+            cli={
+                "model_type": "nep",
+                "model_path": str(model),
+                "nep_runtime": "ase",
+                "d3": True,
+            },
+        )
+    # The same request without D3 still resolves.
+    resolved = resolve_config(
+        calc_type="sp",
+        cli={
+            "model_type": "nep",
+            "model_path": str(model),
+            "nep_runtime": "ase",
+        },
+    )
+    assert resolved.settings.get("d3") in (None, False)
+
+
 def test_resolver_routes_d3_to_calculator_options():
     resolved = resolve_config(
         calc_type="opt",

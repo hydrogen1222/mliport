@@ -75,7 +75,7 @@ DTYPE        = float64
 ```
 
 ```bash
-./bin/mliport-mace run INCAR.mliport
+./bin/mliport-mace run --incar INCAR.mliport
 ```
 
 ### Python API

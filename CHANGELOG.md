@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **NEP + DFT-D3 is refused again instead of dropped.** `d3` is not part of
+  NEP's calculator-option table, so the resolver routed `--d3` into the settings
+  bag, and the NEP guard - which looked only at `calculator_options` and
+  `run_options` - never fired. The run then recorded `settings.d3 = true` and
+  computed without any dispersion correction. The guard now covers the settings
+  bag as well and raises the documented error. A regression test pins the
+  resolver path.
+- **Documentation drift closed against the current CLI.** The CLI reference
+  listed removed or renamed options (`--write-forces`, `--write-stress`,
+  `--n-images`, `--neb-method`, `--max-workers`, `--verbose`) and non-working
+  examples (`neb` positionals, `batch sp`, `setup --engines`, `config show
+  --settings`, tutorial `--structure/--model-file`, a `transport` example missing
+  its required `--charge/--fit-start-ps`). `[model:NAME]` aliases also accept
+  `engine = nep`. The docs contract test now parses every literal `mliport`
+  example in the docs (including `./bin/mliport-*` launchers) and checks that
+  every flag listed in `cli.md` exists in the parser.
 - **One structure reader for every entry point (#139).** `run`, `batch`, the
   queue, the TUI, NEB and confsearch read POSCAR/CONTCAR, CIF, XYZ/extXYZ, TRAJ,
   PDB, Gaussian, CP2K and ORCA inputs through `mliport.structure_io`, which keeps
@@ -22,6 +38,22 @@
   (English and Chinese) lists, per format, the periodicity and freezes it can
   express and which tasks and runs accept them; `test_structure_matrix_*` runs
   every format x periodicity x freeze x task x run combination.
+
+- **Large-trajectory MSD no longer runs out of memory silently (#137).** The
+  loader fills one preallocated array instead of collecting a list and
+  stacking it (two trajectory copies at the peak), `analysis_view` returns a
+  read-only view for an evenly spaced frame range instead of copying,
+  displacements are corrected in place, the whole-system centre-of-mass
+  diagnostic is evaluated in frame blocks, and MSD no longer stores the
+  velocity array it never reads. All of these are bit-identical to before.
+  `analyze msd --stride N` keeps every N-th frame and, together with
+  `--start-frame/--stop-frame`, reads only those frames into memory; it is part
+  of the recorded request. Before reading a `.traj`, MSD estimates its memory
+  need and stops with the needed/available amounts and a fitting `--stride`
+  instead of being OOM-killed (`MLIPORT_MEMORY_CHECK=off` disables the refusal).
+  The next analysis in an output folder marks `running` index entries whose
+  process is gone as `failed`. The docs gain a RAM table. A fully streaming MSD
+  (trajectory larger than RAM without `--stride`) is not part of this change.
 
 - **confsearch deduplication ignores hydrogen in `G`.** The geometric-identity
   rule compared every adsorbate atom, but the torsion of a CH3/CH2 group is
@@ -44,13 +76,20 @@
   now carries a warning saying that no framework-drift correction was applied,
   and `framework_drift_A` is `null` instead of an all-zero array when no drift
   was computed, so "not computed" can no longer be read as "no drift".
-- **Native MSD memory (#133, part).** `fft_windowed_msd_components` accumulates
-  the estimator over atom blocks (same time-origin weighting, float64), bounding
-  the FFT intermediates by a block instead of the whole trajectory.
-- **MD log (#132, part).** `mliport md` prints an approximate
-  `raw/trajectory.traj` size before the run. The trajectory format itself is
-  unchanged.
-
+- **Raw-force storage (#132).** New explicit option `raw_forces_storage`
+  (`--raw-forces-storage`, INCAR `RAW_FORCES_STORAGE`, default `json`). `binary`
+  writes the raw forces as an exact float64 ULM field (`mliport_raw_forces_v1`)
+  in the same `.traj` frame, about 35% smaller at 6500 atoms; plain ASE still reads
+  structure and constraint-applied forces. `mliport.trajectory_forces` reads both
+  storage modes; appending with a different mode is refused. `mliport md` prints
+  an approximate trajectory size before the run.
+- **Analysis performance (#133).** Native MSD accumulates the FFT over atom
+  blocks; the fit-independent MSD core is cached (`analysis/_msd_core/`, keyed by
+  source content, drift and estimator options) so refits skip load and FFT;
+  transport unwraps once, prepares mobile atoms only, and validates/drift-corrects
+  in frame blocks; `results.json` gains `timings` per phase. Results are
+  unchanged (bit-identical on the synthetic regression set). The `msd` task output
+  revision is now 8 (#131), so older cached MSD results are recomputed.
 - **Literature benchmark suite (tier `t9`).** `validation/science/scripts/benchmark.py`
   imports published DFT references (LiPS-25, LiPS20, OMat24, JARVIS-DFT, and
   local MS25 manifests) through a hash-pinned registry, evaluates a model

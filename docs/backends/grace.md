@@ -76,7 +76,7 @@ TASK         = bulk
 ```
 
 ```bash
-./bin/mliport-grace run INCAR.mliport
+./bin/mliport-grace run --incar INCAR.mliport
 ```
 
 ### Python API

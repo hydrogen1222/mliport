@@ -88,9 +88,15 @@ gradient preflight, because its energy scale does not resolve the derivative in
 float32. Records, hashes, deltas and verbatim failures are in
 [pull request #75](https://github.com/hydrogen1222/mliport/pull/75).
 
-One row deserves a note: NEP89 is verified only on the native GPU runtime,
-because the Calorine ASE runtime cannot parse that model format, so NEP89 on
-CPU is `unsupported` rather than merely untested.
+One row deserves a note. There are two on-disk NEP89 layouts and they do not
+have the same runtime support. The model distributed with GPUMD
+(`potentials/nep/nep89_20250409/nep89_20250409.txt`, legacy `nep4_zbl` header,
+89 elements, 15.6 MB) loads under the Calorine runtime as well: single point,
+relaxation, CI-NEB and a short MD were run on CPU with that file. What Calorine
+cannot parse is the newer versioned layout (`nep ... / format_version 1`), which
+only the native runtime handles. The `unsupported` CPU cell above is conservative
+about that layout distinction; check the first line of your `nep.txt` before
+choosing a runtime.
 
 The archived `uma-s-1.pt` is deliberately **not** in this table. It is an
 archived upstream release with a known extensivity bug; mliport has not checked
