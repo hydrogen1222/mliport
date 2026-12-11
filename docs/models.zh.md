@@ -76,8 +76,11 @@ mliport 本身不包含模型。它通过适配器加载别人训练好的势函
 r²SCAN 微调版被 NEB 的梯度预检拒绝，因为它的能量标度在 float32 下分辨不出导数。记录、哈希、
 差值和原样保留的报错见 [pull request #75](https://github.com/hydrogen1222/mliport/pull/75)。
 
-有一行需要说明：NEP89 只在原生 GPU 运行时上验证过，因为 Calorine 的 ASE 运行时解析不了这种
-模型格式，所以 NEP89 在 CPU 上是 `unsupported`，而不只是没测。
+有一行需要说明。NEP89 有两种磁盘格式，两者的运行时支持并不相同。GPUMD 分发的那份
+（`potentials/nep/nep89_20250409/nep89_20250409.txt`，旧式 `nep4_zbl` 头，89 元素，15.6 MB）
+在 Calorine 运行时下也能加载：用这个文件在 CPU 上跑过单点、结构优化、CI-NEB 和短 MD。
+Calorine 解析不了的是较新的版本化布局（`nep ... / format_version 1`），那种只有原生运行时可处理。
+上表 CPU 一列的 `unsupported` 对这两种布局是保守写法；选运行时前先看 `nep.txt` 的第一行。
 
 归档的 `uma-s-1.pt` 故意**不**放进这张表。它是上游归档版本，有已知的广延性缺陷；mliport 没有
 对它做过检查，也不推荐使用。它的状态不该写成 `unsupported`，因为 `unsupported` 的含义是

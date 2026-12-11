@@ -402,3 +402,106 @@ def test_docs_do_not_claim_dpa_silently_picks_a_head():
         text = path.read_text(encoding="utf-8")
         assert "silent 使用错误 head" not in text
         assert "silently uses the wrong head" not in text
+
+
+# -------------------------------------------- documented examples are real CLI
+#: Shell tokens that mean a documented line is a template, not a runnable argv.
+_NOT_A_COMMAND = ("<", ">", "|", "$", "...", "path/to")
+
+#: First positional tokens that follow ``mliport`` and are real subcommands.
+_MIPORT_SUBCOMMANDS = frozenset(
+    {
+        "structure", "run", "sp", "opt", "md", "neb", "confsearch", "batch",
+        "config", "template", "tui", "convert-xdatcar", "analyze", "queue",
+        "doctor", "setup", "jobs", "kill", "clean", "state",
+    }
+)
+
+
+def _documented_mliport_commands():
+    """Yield ``(path, line_number, command)`` for fenced ``mliport`` commands.
+
+    Only fenced code blocks are scanned, so prose that starts with the word
+    "mliport" is not mistaken for a command. A line is skipped when it still
+    contains shell syntax or a placeholder, because it is not a literal argv.
+    """
+    for path in _markdown_files():
+        in_fence = False
+        lines = path.read_text(encoding="utf-8").splitlines()
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            if line.lstrip().startswith("```"):
+                in_fence = not in_fence
+                index += 1
+                continue
+            stripped = line.strip()
+            if in_fence and stripped.startswith("mliport "):
+                command = stripped
+                while command.rstrip().endswith("\\") and index + 1 < len(lines):
+                    index += 1
+                    command = command.rstrip()[:-1].strip() + " " + lines[index].strip()
+                index += 1
+                command = command.split("#")[0].strip()
+                tokens = command.split()
+                if len(tokens) < 2 or tokens[1] not in _MIPORT_SUBCOMMANDS:
+                    continue
+                if any(marker in command for marker in _NOT_A_COMMAND):
+                    continue
+                yield path, index, command
+                continue
+            index += 1
+
+
+_DOCUMENTED_EXAMPLES = list(_documented_mliport_commands())
+
+
+@pytest.mark.parametrize(
+    ("path", "line_number", "command"),
+    _DOCUMENTED_EXAMPLES,
+    ids=[f"{p.name}:{n}" for p, n, _ in _DOCUMENTED_EXAMPLES],
+)
+def test_documented_mliport_examples_parse(path, line_number, command):
+    """Every literal example in the docs must be an argv the CLI accepts.
+
+    This is stronger than the ``--help`` smoke: it parses the example itself, so
+    a renamed flag, a removed option or a positional that became a flag fails
+    here instead of in a user's shell.
+    """
+    from mliport.cli import create_parser
+
+    argv = command[len("mliport "):].split()
+    try:
+        create_parser().parse_args(argv)
+    except SystemExit:  # pragma: no cover - the assertion is the point
+        pytest.fail(
+            f"{path.name}:{line_number}: the CLI rejects this documented "
+            f"example:\n    {command}"
+        )
+
+
+def test_cli_page_only_documents_flags_that_exist():
+    """Flags listed in the CLI reference tables must be real options."""
+    import argparse
+
+    from mliport.cli import create_parser
+
+    known: set[str] = set()
+
+    def collect(parser: argparse.ArgumentParser) -> None:
+        for action in parser._actions:
+            known.update(action.option_strings)
+            if isinstance(action, argparse._SubParsersAction):
+                for subparser in action.choices.values():
+                    collect(subparser)
+
+    collect(create_parser())
+    stale: list[str] = []
+    for page in ("cli.md", "cli.zh.md"):
+        for line_number, line in enumerate(
+            (DOCS / page).read_text(encoding="utf-8").splitlines(), 1
+        ):
+            for flag in re.findall(r"\|\s*`(--[a-z][\w-]*)`", line):
+                if flag not in known:
+                    stale.append(f"{page}:{line_number} {flag}")
+    assert not stale, "documented but not implemented:\n" + "\n".join(stale)

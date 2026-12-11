@@ -167,7 +167,7 @@ mliport run --incar INCAR.mliport --output runs/md-from-incar
 用 `mliport batch`：
 
 ```bash
-mliport batch sp structures/*.cif \
+mliport batch structures/ --calc-type sp \
   --model mace-omat-0-medium.model --model-type mace --task bulk \
   --output runs/batch-sp
 ```

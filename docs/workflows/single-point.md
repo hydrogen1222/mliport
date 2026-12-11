@@ -98,7 +98,7 @@ the energy as a float.
 | `--inference-mode` | backend default | Backend-specific precision and inference settings |
 | `--dtype` | backend default | Floating-point precision (`float32` or `float64`) |
 | `--write-outcar` | `true` | Write a VASP-style OUTCAR |
-| `--write-stress` | `true` | Include stress in the output (if the model provides it) |
+| `--write-xdatcar` | `true` | Write a VASP-style XDATCAR |
 | `--overwrite` | `false` | Allow replacing results already in the output directory |
 
 ## Output files

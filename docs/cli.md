@@ -10,13 +10,13 @@ physics and worked examples, see each workflow's own page.
 These appear before the command name:
 
 ```bash
-mliport [--version] [--verbose] <command> ...
+mliport [--version] [--settings PATH] <command> ...
 ```
 
 | Flag | Meaning |
 |---|---|
 | `--version` | Print version and exit |
-| `--verbose` | Increase log detail |
+| `--settings PATH` | Use one explicit `settings.ini` (see [Configuration](configuration.md)) |
 
 ## Calculation commands
 
@@ -55,8 +55,8 @@ Key options:
 | `--device` | `auto` | `auto`, `cuda`, `cpu`, `cuda:N` |
 | `--output` | — | Output directory (required) |
 | `--write-outcar` | `true` | Write VASP-style OUTCAR |
-| `--write-forces` | `true` | Include forces in output |
-| `--write-stress` | `true` | Include stress tensor |
+| `--write-xdatcar` | `true` | Write a VASP-style XDATCAR |
+| `--write-trajectory` | `true` | Keep the ASE `structure.traj` |
 
 ### `mliport opt`
 
@@ -111,27 +111,31 @@ mliport md structure.vasp --model model.pt --model-type mace --task bulk \
 Nudged elastic band for transition-state search.
 
 ```bash
-mliport neb initial.vasp final.vasp --model model.pt --model-type mace \
-  --task bulk --output runs/neb-001
+mliport neb --initial initial.vasp --final final.vasp \
+  --model model.pt --model-type mace --task bulk --output runs/neb-001
 ```
 
 | Option | Default | Description |
 |---|---|---|
-| `--n-images` | 7 | Intermediate images |
+| `--images` | 7 | Intermediate images (endpoints not counted) |
 | `--climb` | off | Enable climbing-image NEB |
-| `--neb-method` | `improvedtangent` | NEB method |
+| `--method` | `improvedtangent` | NEB method |
+| `--interpolation` | `linear` | `linear` or `idpp` |
 | `--fmax` | 0.03 | Force convergence in eV/Å |
 | `--max-steps` | 1000 | Maximum NEB steps |
-| `--endpoint-policy` | `validate` | `validate`, `relax`, or `none` |
+| `--endpoint-policy` | `validate` | `validate` (require relaxed endpoints) or `relax` (relax them first) |
 
 ### `mliport confsearch`
 
 Configuration search (adsorbate placement + multi-cycle anneal + quench).
 
 ```bash
-mliport confsearch run slab.vasp adsorbate.xyz \
+mliport confsearch run --slab slab.vasp --molecule adsorbate.xyz --n-starts 8 \
   --model model.pt --model-type mace --task bulk --output runs/cs-001
 ```
+
+Mode A takes prepared slab+adsorbate files as positional arguments together with
+`--adsorbate-indices`; see [Configuration search](workflows/confsearch.md).
 
 Subcommands: `run`, `place`, `resume`, `extend`, `merge`, `export`.
 
@@ -140,14 +144,18 @@ Subcommands: `run`, `place`, `resume`, `extend`, `merge`, `export`.
 Batch single-point or optimization on many structures.
 
 ```bash
-mliport batch sp structures/*.cif \
+mliport batch structures/ --calc-type sp --pattern '*.cif' \
   --model model.pt --model-type mace --task bulk --output runs/batch-sp
 ```
 
+The positional argument is one input **directory**; `--calc-type` selects the
+calculation (`sp` or `opt`) and `--pattern` the file glob.
+
 | Option | Default | Description |
 |---|---|---|
+| `--calc-type` | `sp` | `sp` or `opt` |
+| `--pattern` | `*.vasp` | File glob inside the input directory |
 | `--resume` | off | Skip already-computed structures |
-| `--max-workers` | auto | Parallel workers |
 
 ## Analysis
 
@@ -177,7 +185,7 @@ See [Analysis](analysis/index.md) for full details on each task.
 
 ### `mliport config`
 
-Manage configuration. Subcommands: `show`, `validate`, `resolve`.
+Manage configuration. Subcommands: `show`, `paths`, `init`, `validate`, `explain`, `schema`.
 
 ### `mliport template`
 
@@ -203,15 +211,18 @@ mliport doctor --engine mace --device auto
 
 ### `mliport setup`
 
-Install backends into isolated virtual environments.
+Detect NVIDIA GPUs and print the exact torch version and install commands for
+your card. It does not install anything; backend environments are built by
+`scripts/install_mliport.sh`.
 
 ```bash
-mliport setup --engines mace uma --device auto
+mliport setup          # human-readable report
+mliport setup --json   # machine-readable
 ```
 
 ### `mliport queue`
 
-Background job management. Subcommands: `submit`, `status`, `cancel`, `log`.
+Background queue management. Subcommands: `submit`, `start`, `stop`, `status`, `pause`, `resume`.
 
 ### `mliport jobs`
 
@@ -231,4 +242,4 @@ Convert between trajectory formats (XDATCAR ↔ ASE .traj).
 
 ### `mliport state`
 
-Inspect or modify run state. Subcommands: `show`, `reset`.
+Inspect or migrate the state directory. Subcommands: `path`, `migrate`.

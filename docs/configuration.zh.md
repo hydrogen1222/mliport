@@ -91,8 +91,9 @@ calc_type = sp
 device = cuda
 ```
 
-- `[model:NAME]` 段必须写 `engine`（`uma`、`mace`、`dpa` 或 `grace`；`fairchem` 等同于
-  `uma`）。
+- `[model:NAME]` 段必须写 `engine`（`uma`、`mace`、`dpa`、`grace` 或 `nep`；
+  `fairchem` 等同于 `uma`）。NEP 别名还必须写 `nep_runtime = ase|gpumd`，
+  因为两种运行时在精度和可执行的工作流上不同。
 - `[profile:NAME]` 段把一组计算参数打包在一起，不包含模型。
 - 以计算类型命名的段（`[sp]`、`[md]`、`[neb]` 等）只对该类型生效；`[general]`、
   `[resources]`、`[output]`、`[safety]` 对所有类型生效。
@@ -222,7 +223,7 @@ MODEL_PATH = mace-omat-0-medium.model
 
 ```bash
 mliport config schema
-mliport config show --settings settings.ini
+mliport --settings settings.ini config show
 ```
 
 ## 输出控制

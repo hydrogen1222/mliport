@@ -15,6 +15,8 @@ POTCAR，绝对能量只对产生它的模型有意义。`OUTCAR` 主要给人�
 OUTCAR                  类似 VASP 的能量、力、应力报告
 OSZICAR                 每一步的能量与力（仅结构优化）
 CONTCAR                 最终结构（单点时是输入结构的副本）
+structure.traj          带约束与晶胞的 ASE 轨迹
+optimization.log        FIRE/BFGS 收敛过程（仅结构优化）
 mliport_results.json    结果，以及模型的身份
 resolved_config.json    配置，以及每个值的来源
 run.log                 运行的实时日志
@@ -44,6 +46,10 @@ artifacts.json          清单：文件、单位、可观测量定义、哈希
 resolved_config.json
 run.log
 ```
+
+以上是 ASE 驱动 MD runner 的布局。`NEP_RUNTIME=gpumd` 让 GPUMD 以单个原生进程跑完整个
+运行，落盘的是 `manifest.json`、`trajectory.extxyz`，以及 `native/` 下未经改动的原始文件；
+该布局见 [NEP](backends/nep.md)。
 
 `artifacts.json` 写明了单位和每个物理量的定义，例如 `forces_raw_eV_A`（原始的力）和
 `forces_applied_eV_A`（施加约束之后的力），以及构型应力和总应力。任何 ASE 轨迹都可以用

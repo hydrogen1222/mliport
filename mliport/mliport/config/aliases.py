@@ -93,7 +93,7 @@ def parse_model_aliases(
         if engine_raw is None or not str(engine_raw).strip():
             raise ValueError(
                 f"model alias [{section}] must declare "
-                "engine = uma|mace|dpa|grace (there is no default backend)"
+                "engine = uma|mace|dpa|grace|nep (there is no default backend)"
             )
         engine = normalize_model_type(engine_raw)
         path = str(items.pop("path", ""))

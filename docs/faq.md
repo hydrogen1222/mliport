@@ -179,7 +179,7 @@ a calculation as a single self-contained file.
 Use `mliport batch`:
 
 ```bash
-mliport batch sp structures/*.cif \
+mliport batch structures/ --calc-type sp \
   --model mace-omat-0-medium.model --model-type mace --task bulk \
   --output runs/batch-sp
 ```
