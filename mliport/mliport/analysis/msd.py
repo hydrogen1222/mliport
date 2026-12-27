@@ -165,9 +165,9 @@ def displacement_trajectory(
     ``mobile_displacements_A`` are bit-identical either way).
 
     The native MSD centre definition is the mass-weighted center of mass
-    (``drift_mode="mass_weighted_com"``); it is recorded alongside the
-    arithmetic-mean definition used by the kinisi transport backend so a
-    cross-backend comparison can check that both agree (task book PR-F).
+    (``drift_mode="mass_weighted_com"``), the same default as the kinisi
+    transport and GEMDAT backends; it is recorded so a cross-backend comparison
+    can check that both agree (task book PR-F).
     """
 
     mobile = dataset.select(indices=mobile_indices)
@@ -791,6 +791,7 @@ def diagnostic_linear_diffusion_fit(
             min_points=alpha_min_points,
             min_origins=alpha_min_origins,
             consistency_band=alpha_consistency_band,
+            max_lag_ps=max_lag_ps,
         )
     else:
         estimate = alpha_estimate
@@ -1036,13 +1037,9 @@ def finalize_msd(
                     alpha_consistency_band=alpha_consistency_band,
                     max_lag_ps=alpha_max_lag_ps,
                     # The fit's own local-exponent call uses the same options
-                    # and the same MSD, so it is reused instead of recomputed
-                    # -- except when ``alpha_max_lag_ps`` is set: the fit's
-                    # internal call has never applied that limit, and reuse
-                    # would change its result.
-                    alpha_estimate=(
-                        alpha_estimates[axis] if alpha_max_lag_ps is None else None
-                    ),
+                    # (``alpha_max_lag_ps`` included) and the same MSD, so it
+                    # is reused instead of recomputed.
+                    alpha_estimate=alpha_estimates[axis],
                 )
                 for axis in selected_axes
             }

@@ -87,6 +87,19 @@ analysis. Jump diffusivity and tracer diffusivity can differ because
 of correlated motion, incomplete site assignment, and the difference between
 discrete jumps and continuous displacement.
 
+`diagnostic_crosscheck` in the summary also holds an end-point tracer
+diffusivity, a collective diffusivity and a Haven ratio, all for the mobile ions
+only. GEMDAT's own `haven_ratio()` divides by the centre-of-mass diffusivity
+without the number of ions *N*, so *N* uncorrelated ions give *N* instead of 1.
+mliport reports the usual definition instead:
+
+$$
+H_R = \frac{D_\text{tracer}}{N \, D_\text{com}}
+$$
+
+It comes from a single end-point displacement and is therefore very noisy; use
+the value from [`transport`](transport.md).
+
 ## Options you will use
 
 | Option | Meaning |
@@ -100,7 +113,7 @@ discrete jumps and continuous displacement.
 | `--jump-dimensions` | dimensionality of the jump analysis: 1, 2 or 3 (default 3) |
 | `--percolation-axes` | axes tested for percolation (default `xyz`) |
 | `--temperature-K` | temperature for free-energy and derived quantities |
-| `--drift-reference`, `--drift-mode`, `--drift-indices` | framework-drift correction (mode default `arithmetic_mean`) |
+| `--drift-reference`, `--drift-mode`, `--drift-indices` | framework-drift correction (mode default `mass_weighted_com`, the same as `msd` and `transport`) |
 
 ### Site source
 
@@ -123,7 +136,7 @@ every analysis carries.
 |---|---|
 | `summary` | Site count, jump count, jump diffusivity, temperatures, drift policy, GEMDAT version |
 | `arrays` | Density histogram, free energy, transition and jump matrices, peak voxels |
-| `tables` | Transition events, residence times, jump table with distances, jump rates |
+| `tables` | Transition events, residence times, jump table with distances, jump rates with their start and destination site |
 | `structures` | Site geometry, occupancy-annotated sites, reference frame |
 | `paths` | Percolating path coordinates and free energies for each tested axis |
 

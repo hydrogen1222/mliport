@@ -64,6 +64,18 @@ $$
 *H*_R = 1 表示不相关的运动（NE 精确）。*H*_R < 1 表示协同运动使电导率高于个体扩散的预测。
 *H*_R > 1 表示反关联运动降低了电导率。对很多固态电解质，*H*_R 在 0.3–0.8 之间。
 
+!!! warning "集体电导率要在骨架参考系里算"
+    集体位移只统计可移动离子，因此只有相对骨架的位移才等于电荷输运。总动量为零的模拟中，骨架会
+    向可移动离子的反方向退。不加 `--drift-reference nonmobile` 时，集体电导率会偏低：
+
+    $$
+    \frac{\sigma_\text{uncorrected}}{\sigma_\text{framework}} =
+    \left( \frac{M_\text{framework}}{M_\text{total}} \right)^2
+    $$
+
+    对 Li₆PS₅Cl 这个比值是 0.714，Haven 比则按倒数偏高。`--drift-reference all` 有同样的问题。
+    示踪扩散系数几乎不受影响。`transport` 会打印警告，并给出当前成分对应的比值。
+
 ## 用法
 
 ### 必需选项
@@ -83,7 +95,7 @@ $$
 | `--lag-step-ps` | — | 滞后时间网格间距（稀疏化协方差矩阵） |
 | `--lag-stop-ps` | — | 最大滞后时间（和 `--lag-step-ps` 要么都写，要么都不写） |
 | `--drift-reference` | `none` | 骨架漂移校正：`none`、`nonmobile`、`all`、`indices` |
-| `--drift-mode` | `arithmetic_mean` | 漂移计算方法 |
+| `--drift-mode` | `mass_weighted_com` | 漂移计算方法：`none`、`arithmetic_mean`、`mass_weighted_com`（默认值与 `msd`、`electrolyte` 相同） |
 
 ### 集体电导率
 
@@ -166,7 +178,7 @@ $$
 1. **扩散系数及其不确定性** — 不能只报告 *D* 的均值。
 2. **哪种电导率** — 基于示踪扩散的 Nernst–Einstein，还是集体电导率。
 3. **拟合窗口** — 从哪里开始和结束，以及为什么这样选。
-4. **漂移处理** — 骨架漂移校正方式会改变 *D*。
+4. **漂移处理** — 骨架漂移校正方式会改变 *D*，对集体电导率的影响大得多。
 5. **晶胞** — 定容 NVT 限制扩散机制；NPT 允许晶胞呼吸。太小的晶胞会抑制扩散。
 
 ## 几种估计方法的比较

@@ -44,8 +44,10 @@ S(\nu) = \int_0^{\infty} C_v(t) \, \cos(2 \pi \nu t) \, dt
 $$
 
 In practice, mliport uses a real-valued FFT (rFFT) of the one-sided, windowed,
-normalized VACF. The result is a spectral density whose peaks correspond to the
-vibrational frequencies of the system.
+normalized VACF. Lag 0 is the edge of the integral and enters with half weight; at
+full weight it would add a constant Δ*t*/2 to every frequency. The result is a
+spectral density whose peaks correspond to the vibrational frequencies of the
+system.
 
 !!! warning "Not a phonon DOS"
     The VACF-derived spectrum from a classical MD trajectory is **not** a
@@ -119,7 +121,7 @@ results (to floating-point precision).
 - **`normalized_area`** (default) — the signed integral of the spectrum over
   frequency equals 1. This makes spectra from different trajectory lengths
   comparable in shape.
-- **`raw_spectrum`** — the rFFT real part multiplied by the frame interval.
+- **`raw_spectrum`** — the integral above, in fs.
   Useful when you need the absolute scale.
 
 ## Output files

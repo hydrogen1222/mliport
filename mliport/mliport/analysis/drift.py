@@ -200,6 +200,60 @@ def system_com_drift_diagnostics(
     }
 
 
+def no_framework_drift_notices(
+    *,
+    drift_reference: str,
+    drift_mode: str,
+    masses: np.ndarray,
+    mobile: np.ndarray,
+    collective: bool,
+) -> list[str]:
+    """Say so when a result is not expressed in the framework frame.
+
+    The collective displacement counts the mobile ions only, so it is the charge
+    transport only relative to the framework that carries the opposite charge.
+    In a run with zero total momentum the framework recoils against the mobile
+    ions, which shrinks that displacement by ``M_framework / M_total`` and the
+    conductivity by its square. The tracer diffusivity is barely affected. The
+    whole-system centre-of-mass check cannot see this: that centre stays put.
+    Subtracting the mean of *all* atoms leaves the same kind of bias, weighted by
+    mass or by atom count depending on ``drift_mode``.
+    """
+    # ``drift_mode=none`` subtracts nothing whatever the reference says.
+    uncorrected = "none" in {str(drift_reference).lower(), str(drift_mode).lower()}
+    reference = "none" if uncorrected else str(drift_reference).lower()
+    masses = np.asarray(masses, dtype=float)
+    if len(mobile) >= len(masses) or reference in {"nonmobile", "indices"}:
+        return []
+    by_count = reference == "all" and str(drift_mode).lower() == "arithmetic_mean"
+    weights = np.ones_like(masses) if by_count else masses
+    symbol = "N" if by_count else "M"
+    total = float(np.sum(weights))
+    framework = total - float(np.sum(weights[np.asarray(mobile, dtype=int)]))
+    notices = []
+    if reference == "none":
+        notices.append(
+            "No framework-drift correction was applied (--drift-reference none is "
+            "the default). For solid electrolytes pass --drift-reference nonmobile."
+        )
+    if collective:
+        ratio = (framework / total) ** 2
+        origin = (
+            "The mean of all atoms was subtracted, mobile ions included"
+            if reference == "all"
+            else "With zero total momentum the framework recoils against the mobile "
+            "ions"
+        )
+        notices.append(
+            f"Collective quantities are not in the framework frame. {origin}, so "
+            f"sigma_collective, D_sigma and D_J come out at ({symbol}_framework/"
+            f"{symbol}_total)^2 = {ratio:.3f} of their framework-frame values and "
+            f"the Haven ratio {1.0 / ratio:.2f} times too large. Re-run with "
+            "--drift-reference nonmobile before using them."
+        )
+    return notices
+
+
 __all__ = [
     "DRIFT_MODES",
     "DRIFT_REFERENCES",
@@ -207,6 +261,7 @@ __all__ = [
     "drift_definitions_match",
     "drift_displacement",
     "drift_semantics",
+    "no_framework_drift_notices",
     "reference_indices",
     "system_com_drift_diagnostics",
 ]

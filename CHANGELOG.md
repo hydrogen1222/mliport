@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **`spectrum` no longer adds a constant background.** Lag 0 of the VACF was
+  counted with a full time step instead of half, which added Δt/2 to every
+  frequency. With the default `normalized_area` about half of the area was that
+  background and peaks came out at about half their height. Peak positions were
+  not affected.
+- **`transport` warns when collective quantities are not in the framework frame.**
+  With the default `--drift-reference none` (and with `all`), a run with zero total
+  momentum gives a collective conductivity that is too small by
+  (M_framework/M_total)², 0.714 for Li6PS5Cl, and a Haven ratio that is too large
+  by the inverse. The warning states the factor for the composition. The default
+  itself is unchanged. `electrolyte` warns about missing drift correction as well.
+- **One default `--drift-mode`.** `transport` and `electrolyte` now default to
+  `mass_weighted_com` like `msd` (previously `arithmetic_mean`), so the same
+  `--drift-reference nonmobile` means the same correction in every task.
+- **The GEMDAT cross-check describes the mobile ions.** Its tracer and
+  centre-of-mass diffusivities were averaged over all atoms, framework included.
+  Its Haven ratio now uses D_tracer/(N·D_com); GEMDAT's own value lacks the
+  number of ions N.
+- **`jump_rates.csv` names the site pair.** The start and destination sites were
+  lost on export; they are now the first two columns.
+- **`msd --alpha-max-lag-ps` also applies to the fit verdict.** The regime status of
+  the diagnostic fit ignored the limit.
+- **Newest kinisi and GEMDAT.** The minimum versions are kinisi 2.1.0 and GEMDAT
+  1.10.0, so re-running the installer upgrades existing environments. GEMDAT 1.10
+  needs Python 3.11; Python 3.10 environments stay on GEMDAT 1.7.3 or newer.
 - **NEP + DFT-D3 is refused again instead of dropped.** `d3` is not part of
   NEP's calculator-option table, so the resolver routed `--d3` into the settings
   bag, and the NEP guard - which looked only at `calculator_options` and

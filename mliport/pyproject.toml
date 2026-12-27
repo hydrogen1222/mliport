@@ -35,13 +35,14 @@ analysis = [
     "matplotlib>=3.7",
 ]
 transport = [
-    "kinisi>=2.0.5,<3",
+    "kinisi>=2.1.0,<3",
     # Imported directly by mliport/analysis/transport.py (``import scipp``);
     # kinisi requires it, so this only makes the direct import explicit.
     "scipp>=24.8",
 ]
 electrolyte = [
-    "gemdat>=1.7.3,<2",
+    "gemdat>=1.10.0,<2; python_version >= '3.11'",
+    "gemdat>=1.7.3,<2; python_version < '3.11'",
     # Imported directly by mliport/analysis/electrolyte.py
     # (``from pymatgen.core import Species, Structure``); gemdat requires it.
     "pymatgen>=2024.1.26",
@@ -49,9 +50,10 @@ electrolyte = [
 analysis-all = [
     "scipy>=1.11",
     "matplotlib>=3.7",
-    "kinisi>=2.0.5,<3",
+    "kinisi>=2.1.0,<3",
     "scipp>=24.8",
-    "gemdat>=1.7.3,<2",
+    "gemdat>=1.10.0,<2; python_version >= '3.11'",
+    "gemdat>=1.7.3,<2; python_version < '3.11'",
     "pymatgen>=2024.1.26",
 ]
 dev = [

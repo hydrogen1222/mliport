@@ -65,6 +65,16 @@ $$
 这是**诊断性的交叉检查**，不能替代 kinisi 的输运分析。跳跃扩散系数和示踪扩散系数可能不同，
 原因包括关联运动、不完全的位点分配，以及离散跳跃与连续位移之间的差异。
 
+`summary` 里的 `diagnostic_crosscheck` 还给出由首末位移得到的示踪扩散系数、集体扩散系数和
+Haven 比，都只统计可移动离子。GEMDAT 自带的 `haven_ratio()` 除以质心扩散系数时没有乘离子数
+*N*，所以 *N* 个互不相关的离子会得到 *N* 而不是 1。mliport 改用通常的定义：
+
+$$
+H_R = \frac{D_\text{tracer}}{N \, D_\text{com}}
+$$
+
+它只来自一次首末位移，噪声很大；正式数值请用 [`transport`](transport.md) 的结果。
+
 ## 常用选项
 
 | 选项 | 含义 |
@@ -78,7 +88,7 @@ $$
 | `--jump-dimensions` | 跳跃分析的维度：1、2 或 3（默认 3） |
 | `--percolation-axes` | 检查渗流的方向（默认 `xyz`） |
 | `--temperature-K` | 计算自由能和衍生量用的温度 |
-| `--drift-reference`、`--drift-mode`、`--drift-indices` | 骨架漂移校正（mode 默认 `arithmetic_mean`） |
+| `--drift-reference`、`--drift-mode`、`--drift-indices` | 骨架漂移校正（mode 默认 `mass_weighted_com`，与 `msd`、`transport` 相同） |
 
 ### 位点来源
 
@@ -97,7 +107,7 @@ $$
 |---|---|
 | `summary` | 位点数量、跳跃数量、跳跃扩散系数、温度、漂移处理、GEMDAT 版本 |
 | `arrays` | 密度直方图、自由能、跃迁和跳跃矩阵、峰体素 |
-| `tables` | 跃迁事件、停留时间、含距离和跳跃速率的跳跃表 |
+| `tables` | 跃迁事件、停留时间、含距离的跳跃表、带起止位点的跳跃速率表 |
 | `structures` | 位点结构、占据率注释的位点、参考构型 |
 | `paths` | 各检测方向上的渗流路径坐标和自由能 |
 

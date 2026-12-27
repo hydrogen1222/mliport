@@ -322,3 +322,52 @@ def test_nernst_einstein_legacy_scalar_equals_posterior_mean(monkeypatch) -> Non
     assert ne["sigma_NE_tracer_mS_cm"] == pytest.approx(
         ne["sigma_NE_tracer_posterior_mS_cm"]["mean"]
     )
+
+
+def _damped_oscillator(interval_fs: float, *, frequency_THz=10.0, decay_fs=300.0):
+    """VACF ``exp(-t/tau) cos(2 pi f0 t)`` and its exact one-sided transform."""
+
+    lag_fs = np.arange(int(20_000 / interval_fs)) * interval_fs
+    omega0 = 2 * np.pi * frequency_THz * 1e-3  # rad/fs
+    vacf = np.exp(-lag_fs / decay_fs) * np.cos(omega0 * lag_fs)
+
+    def exact(frequencies_THz):
+        omega = 2 * np.pi * np.asarray(frequencies_THz) * 1e-3
+        rate = 1.0 / decay_fs
+        return 0.5 * (
+            rate / (rate**2 + (omega - omega0) ** 2)
+            + rate / (rate**2 + (omega + omega0) ** 2)
+        )
+
+    return {"vacf_normalized": vacf, "frame_interval_fs": interval_fs}, exact
+
+
+@pytest.mark.parametrize("interval_fs", [1.0, 2.0, 5.0])
+def test_velocity_spectrum_matches_the_documented_integral(interval_fs) -> None:
+    """S(nu) = int_0^inf C(t) cos(2 pi nu t) dt, without a constant background.
+
+    Lag 0 is the edge of the integral and carries half a step. Counting it
+    fully adds ``dt/2`` to every frequency, which never decays with nu.
+    """
+
+    vacf, exact = _damped_oscillator(interval_fs)
+    raw = velocity_spectrum(vacf, taper="none", normalization="raw_spectrum")
+    frequency = raw["frequency_THz"]
+    expected = exact(frequency)
+    np.testing.assert_allclose(
+        raw["spectrum"], expected, atol=0.05 * interval_fs, rtol=0.0
+    )
+    # The background is the regression: dt/2 before the fix.
+    tail = frequency > 0.8 * frequency[-1]
+    assert np.max(np.abs(raw["spectrum"][tail])) < 0.05 * interval_fs
+
+
+def test_normalized_spectrum_area_belongs_to_the_peaks() -> None:
+    """With the background, half of the unit area sat under a flat line."""
+
+    vacf, exact = _damped_oscillator(1.0)
+    result = velocity_spectrum(vacf, taper="none")
+    frequency = result["frequency_THz"]
+    expected = exact(frequency)
+    expected /= np.sum(0.5 * (expected[:-1] + expected[1:]) * np.diff(frequency))
+    assert np.max(result["spectrum"]) == pytest.approx(np.max(expected), rel=0.01)

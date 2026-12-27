@@ -107,7 +107,7 @@ it marks the region you consider diffusive for reference.
 | `--alpha-min-points` | 5 | Minimum data points in a window for α to be computed |
 | `--alpha-min-origins` | 8 | Minimum time origins needed |
 | `--alpha-consistency-band` | 0.2 | Half-band around α = 1 accepted as "diffusive" |
-| `--alpha-max-lag-ps` | — | Ignore longer lags for α (raw MSD untouched) |
+| `--alpha-max-lag-ps` | — | Ignore longer lags for α, including the fit verdict (raw MSD untouched) |
 | `--alpha-focus-band LOW HIGH` | — | Zoom the α plot to this range |
 | `--alpha-log-x` | false | Use a logarithmic time axis for the α plot |
 
