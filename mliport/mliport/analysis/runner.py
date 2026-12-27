@@ -41,8 +41,12 @@ if TYPE_CHECKING:
 # Analysis output revisions are part of the request/cache identity. Bump the
 # changed scientific tasks. msd 8: ``framework_drift_A`` is null when no drift
 # was computed and results carry the no-drift-correction warning (#131).
-_TASK_OUTPUT_REVISIONS = {"msd": 8, "transport": 6, "electrolyte": 3}
-_TASK_SCIENTIFIC_REVISIONS = {"transport": 5, "electrolyte": 3}
+# msd 9: the diagnostic fit honours ``alpha_max_lag_ps``. transport 7/6 and
+# electrolyte 4/4: mass-weighted COM is the default drift mode, uncorrected
+# results carry a warning, the GEMDAT cross-check covers the mobile ions only and
+# jump rates name their site pair. spectrum 2/2: lag 0 has half weight.
+_TASK_OUTPUT_REVISIONS = {"msd": 9, "transport": 7, "electrolyte": 4, "spectrum": 2}
+_TASK_SCIENTIFIC_REVISIONS = {"transport": 6, "electrolyte": 4, "spectrum": 2}
 
 
 def _canonical_npy_sha256(array: np.ndarray) -> str:

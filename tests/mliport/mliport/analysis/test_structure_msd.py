@@ -520,3 +520,30 @@ def test_alpha_max_lag_masks_beyond_without_touching_msd() -> None:
     assert result["parameters"]["max_lag_ps"] == pytest.approx(100.0)
     # the raw MSD itself is untouched by the estimator mask
     np.testing.assert_allclose(msd, 2.0 * t)
+
+
+def test_alpha_max_lag_also_limits_the_diagnostic_fit() -> None:
+    """The fit's regime verdict must use the limit the result reports."""
+
+    rng = np.random.default_rng(5)
+    steps = rng.normal(scale=0.2, size=(400, 12, 3))
+    positions = 50.0 + np.cumsum(steps, axis=0)
+    dataset = TrajectoryDataset.from_frames(
+        [
+            Atoms("Li12", positions=frame, cell=[100, 100, 100], pbc=True)
+            for frame in positions
+        ],
+        times_fs=np.arange(len(positions), dtype=float) * 100.0,
+        positions_convention="unwrapped",
+    )
+    result = calculate_msd(
+        dataset,
+        mobile_species="Li",
+        axes="xyz",
+        fit_start_ps=1.0,
+        fit_stop_ps=20.0,
+        alpha_max_lag_ps=5.0,
+    )
+    fit = result["diagnostic_linear_diffusion_fits"]["xyz"]
+    assert fit["alpha_diagnostics"]["parameters"]["max_lag_ps"] == pytest.approx(5.0)
+    assert fit["alpha_diagnostics"] == result["alpha_diagnostics_by_axes"]["xyz"]

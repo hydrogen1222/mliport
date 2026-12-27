@@ -33,6 +33,7 @@ from mliport.analysis.drift import (
     DRIFT_MODES,
     drift_displacement,
     drift_semantics,
+    no_framework_drift_notices,
     reference_indices as drift_reference_indices,
     system_com_drift_diagnostics,
 )
@@ -188,7 +189,7 @@ def _require_kinisi():
     if kinisi_version != "unknown" and not kinisi_version.startswith("2."):
         raise OptionalDependencyError(
             f"Unsupported kinisi version {kinisi_version}; Analysis v2 is tested "
-            "with kinisi>=2.0.5,<3."
+            "with kinisi>=2.1.0,<3."
         )
     return (
         sc,
@@ -412,19 +413,19 @@ def _kinisi_frames_and_indices(
     mobile: np.ndarray,
     drift_reference: str,
     drift_indices: Iterable[int] | None,
-    drift_mode: str = "arithmetic_mean",
+    drift_mode: str = "mass_weighted_com",
     unwrapped: tuple[np.ndarray, dict[str, Any]] | None = None,
 ) -> _KinisiFrames:
-    """Build mobile-only frames with explicit unweighted drift correction.
+    """Build mobile-only frames with one explicit drift correction.
 
     kinisi corrects drift by subtracting the unweighted mean displacement of
     every non-mobile atom.  Carrying that framework through its triclinic
-    parser creates several ``time × atoms × 8`` arrays.  Apply the identical
-    mean-displacement definition once, validate that the corrected mobile
-    steps remain minimum-image reconstructible, and pass only mobile atoms to
-    kinisi so its automatic complement is empty.  The exact continuous
-    positions are returned alongside the wrapped frames so the analyzer
-    adapter can inject them directly.
+    parser creates several ``time × atoms × 8`` arrays.  Apply the requested
+    ``drift_mode`` once, validate that the corrected mobile steps remain
+    minimum-image reconstructible, and pass only mobile atoms to kinisi so its
+    automatic complement is empty.  The exact continuous positions are returned
+    alongside the wrapped frames so the analyzer adapter can inject them
+    directly.
 
     ``unwrapped`` is the ``(continuous_positions, diagnostics)`` pair the caller
     already computed for this same dataset; it is reused instead of unwrapping
@@ -565,7 +566,7 @@ def _production_positions_with_drift(
     mobile: np.ndarray,
     drift_reference: str,
     drift_indices: Iterable[int] | None,
-    drift_mode: str = "arithmetic_mean",
+    drift_mode: str = "mass_weighted_com",
     unwrapped: tuple[np.ndarray, dict[str, Any]] | None = None,
     mobile_only: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -948,7 +949,7 @@ def kinisi_transport(
     n_thin: int = 10,
     parser_memory_limit_gib: float = 4.0,
     allow_reconstructed_fallback: bool = False,
-    drift_mode: str = "arithmetic_mean",
+    drift_mode: str = "mass_weighted_com",
 ) -> dict[str, Any]:
     """Estimate production-phase transport with the kinisi 2.x ASE adapters.
 
@@ -1556,6 +1557,15 @@ def kinisi_transport(
             "cross-group correlations are not guaranteed to be preserved"
         )
     result["com_drift_diagnostics"] = com_drift
+    notices = no_framework_drift_notices(
+        drift_reference=drift_reference,
+        drift_mode=drift_mode,
+        masses=view.masses,
+        mobile=mobile,
+        collective=collective_conductivity or jump_diffusion,
+    )
     if com_drift["warning"]:
-        result.setdefault("warnings", []).append(com_drift["warning"])
+        notices.append(com_drift["warning"])
+    if notices:
+        result.setdefault("warnings", []).extend(notices)
     return result

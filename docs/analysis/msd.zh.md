@@ -95,7 +95,7 @@ $$
 | `--alpha-min-points` | 5 | 窗口内的最少数据点数 |
 | `--alpha-min-origins` | 8 | 所需的最少时间起点数 |
 | `--alpha-consistency-band` | 0.2 | α = 1 附近的半带宽，视为"扩散" |
-| `--alpha-max-lag-ps` | — | 只忽略 α 中的长时延迟（原始 MSD 不变） |
+| `--alpha-max-lag-ps` | — | 只忽略 α 中的长时延迟，拟合的扩散判断也遵守（原始 MSD 不变） |
 | `--alpha-focus-band LOW HIGH` | — | α 图的纵轴范围 |
 | `--alpha-log-x` | false | 对 α 图使用对数时间轴 |
 

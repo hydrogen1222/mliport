@@ -79,6 +79,21 @@ motion enhances conductivity beyond what individual diffusion would predict.
 *H*_R > 1 means anti-correlated motion reduces it. For many solid
 electrolytes, *H*_R is in the range 0.3–0.8.
 
+!!! warning "Collective conductivity needs the framework frame"
+    The collective displacement counts the mobile ions only, so it is the charge
+    transport only relative to the framework. In a run with zero total momentum
+    the framework recoils against the mobile ions. Without
+    `--drift-reference nonmobile` the collective conductivity is then too small by
+
+    $$
+    \frac{\sigma_\text{uncorrected}}{\sigma_\text{framework}} =
+    \left( \frac{M_\text{framework}}{M_\text{total}} \right)^2
+    $$
+
+    which is 0.714 for Li₆PS₅Cl, and the Haven ratio is too large by the inverse.
+    `--drift-reference all` has the same problem. The tracer diffusivity is barely
+    affected. `transport` prints a warning with the factor for your composition.
+
 ## Usage
 
 ### Required options
@@ -113,7 +128,8 @@ used only when you allow it, and it is recorded.
   one you report.
 - A constant-volume cell constrains the mechanism, and a cramped cell can
   suppress or bias diffusion. State the cell and whether it was relaxed.
-- Framework drift has to be handled explicitly, and the drift policy changes `D`.
+- Framework drift has to be handled explicitly. The drift policy changes `D`
+  slightly and the collective conductivity a lot.
 - For *which* sites and jumps matter, use [GEMDAT](electrolyte-gemdat.md);
   transport gives rates, not mechanisms.
 
@@ -160,7 +176,7 @@ agree:
 | `--lag-step-ps` | — | Lag-time grid spacing (sparsifies the covariance matrix) |
 | `--lag-stop-ps` | — | Maximum lag time (give both or neither with `--lag-step-ps`) |
 | `--drift-reference` | `none` | Framework drift correction: `none`, `nonmobile`, `all`, `indices` |
-| `--drift-mode` | `arithmetic_mean` | Drift calculation: `none`, `arithmetic_mean`, `mass_weighted_com` |
+| `--drift-mode` | `mass_weighted_com` | Drift calculation: `none`, `arithmetic_mean`, `mass_weighted_com` (same default as `msd` and `electrolyte`) |
 
 ### Collective conductivity
 
@@ -223,7 +239,8 @@ When reporting transport results:
 1. **The diffusivity and its uncertainty** — not just the mean *D*.
 2. **Which conductivity** — tracer-based Nernst–Einstein, or collective.
 3. **The fit window** — where it starts and ends, and why.
-4. **The drift policy** — framework drift removal changes *D*.
+4. **The drift policy** — framework drift removal changes *D* and, much more,
+   the collective conductivity.
 5. **The cell** — constant-volume NVT constrains the mechanism; NPT lets the
    cell breathe. A small cell suppresses diffusion.
 

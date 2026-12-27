@@ -10,7 +10,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 from ase.geometry import find_mic
 
-from mliport.analysis.drift import DRIFT_MODES, drift_semantics
+from mliport.analysis.drift import (
+    DRIFT_MODES,
+    drift_semantics,
+    no_framework_drift_notices,
+)
 from mliport.analysis.msd import unwrap_positions
 from mliport.analysis.transport import (
     _production_positions_with_drift,
@@ -340,7 +344,11 @@ def _jump_table_with_distance_A(table, sites) -> tuple[Any, str | None]:
 
 
 def _jump_rate_table_with_units(table) -> tuple[Any, str | None]:
-    """Expose GEMDAT 1.x's documented per-second rate with an explicit unit."""
+    """Expose GEMDAT 1.x's per-second rate with its site pair and unit.
+
+    GEMDAT keeps the (start, destination) labels in the row index only, which the
+    CSV writer does not store, so they are turned into ordinary columns here.
+    """
 
     if not hasattr(table, "columns") or "rates" not in table.columns:
         return table, (
@@ -359,6 +367,14 @@ def _jump_rate_table_with_units(table) -> tuple[Any, str | None]:
             "GEMDAT jump rates are invalid; jump-rate plotting was disabled."
         )
     output["jump_rate_s^-1"] = rates
+    if getattr(output.index, "nlevels", 1) != 2:
+        return output, (
+            "GEMDAT jump-rate table has no (start, destination) site index; the "
+            "rates are exported without site labels."
+        )
+    pairs = list(output.index)
+    output.insert(0, "start_site", [str(start) for start, _ in pairs])
+    output.insert(1, "destination_site", [str(stop) for _, stop in pairs])
     return output, None
 
 
@@ -377,7 +393,7 @@ def gemdat_electrolyte(
     percolation_axes: str = "xyz",
     drift_reference: str = "none",
     drift_indices: Iterable[int] | None = None,
-    drift_mode: str = "arithmetic_mean",
+    drift_mode: str = "mass_weighted_com",
 ) -> GemdatResult:
     """Run GEMDAT site mapping, transitions, jumps, and percolation."""
     if drift_mode not in DRIFT_MODES:
@@ -520,6 +536,13 @@ def gemdat_electrolyte(
             "cell_A": np.asarray(view.cells[0]),
         },
         structures={"sites": sites, "reference": trajectory.get_structure(0)},
+        warnings=no_framework_drift_notices(
+            drift_reference=drift_reference,
+            drift_mode=drift_mode,
+            masses=view.masses,
+            mobile=mobile,
+            collective=False,
+        ),
     )
     if discover_sites_from_density:
         # The two structures intentionally make the exploratory pathway
@@ -755,16 +778,19 @@ def gemdat_electrolyte(
         result.summary["solo_jump_fraction"] = float(jumps.solo_fraction)
         result.summary["collective_jump_count"] = int(collective.n_coll_jumps)
     # GEMDAT trajectory metrics are deliberately namespaced as a diagnostic
-    # cross-check. They never replace the kinisi transport authority.
+    # cross-check. They never replace the kinisi transport authority. They are
+    # averages over every atom of the trajectory they are given, so they have to
+    # be asked of the mobile ions alone, not of the framework as well.
     crosscheck: dict[str, Any] = {
         "publication_transport_authority": False,
+        "mobile_species": mobile_species,
         "warning": (
             "GEMDAT endpoint/COM diffusivities and Haven ratio are diagnostic "
             "cross-checks only; kinisi D_tracer and sigma_collective remain authoritative."
         ),
     }
     try:
-        metrics = trajectory.metrics()
+        metrics = mobile_trajectory.metrics()
         for name, call in (
             (
                 "tracer_diffusivity",
@@ -776,13 +802,29 @@ def gemdat_electrolyte(
                     dimensions=jump_dimensions
                 ),
             ),
-            ("haven_ratio", lambda: metrics.haven_ratio(dimensions=jump_dimensions)),
         ):
             try:
                 value = call()
                 crosscheck[name] = float(value)
             except Exception as exc:  # pragma: no cover - backend-dependent
                 crosscheck[f"{name}_warning"] = str(exc)
+        # GEMDAT's own haven_ratio() divides by the diffusivity of the centre of
+        # mass without the factor N, so N uncorrelated ions give N instead of 1.
+        # Use the definition kinisi transport reports: H_R = D_tracer / D_sigma
+        # with D_sigma = N * D_centre_of_mass.
+        if "tracer_diffusivity_center_of_mass" in crosscheck:
+            collective_diffusivity = (
+                len(mobile) * crosscheck["tracer_diffusivity_center_of_mass"]
+            )
+            crosscheck["collective_diffusivity"] = collective_diffusivity
+            crosscheck["haven_ratio_definition"] = (
+                "tracer_diffusivity / collective_diffusivity, with "
+                "collective_diffusivity = N_mobile * tracer_diffusivity_center_of_mass"
+            )
+            if "tracer_diffusivity" in crosscheck and collective_diffusivity > 0:
+                crosscheck["haven_ratio"] = (
+                    crosscheck["tracer_diffusivity"] / collective_diffusivity
+                )
     except Exception as exc:  # pragma: no cover - backend-dependent
         crosscheck["warning"] += f" Metrics unavailable: {exc}"
     result.summary["diagnostic_crosscheck"] = crosscheck

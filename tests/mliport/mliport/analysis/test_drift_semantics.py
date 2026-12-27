@@ -18,6 +18,7 @@ from mliport.analysis.drift import (
     drift_definitions_match,
     drift_displacement,
     drift_semantics,
+    no_framework_drift_notices,
     reference_indices,
     system_com_drift_diagnostics,
 )
@@ -255,3 +256,96 @@ def test_corrected_or_stationary_com_is_not_flagged() -> None:
     )
     assert report["system_com_final_displacement_A"] == pytest.approx(0.0, abs=1e-12)
     assert report["warning"] is None
+
+
+def test_every_task_uses_the_same_default_drift_mode():
+    """One ``--drift-reference`` must mean one correction in every task."""
+
+    import inspect
+
+    from mliport.analysis.electrolyte import gemdat_electrolyte
+    from mliport.analysis.transport import kinisi_transport
+    from mliport.cli import create_parser
+
+    defaults = {
+        function.__name__: inspect.signature(function).parameters["drift_mode"].default
+        for function in (calculate_msd, kinisi_transport, gemdat_electrolyte)
+    }
+    assert set(defaults.values()) == {"mass_weighted_com"}, defaults
+
+    parser = create_parser()
+    commands = {
+        "msd": ["--mobile", "Li"],
+        "transport": ["--mobile", "Li", "--charge", "1", "--fit-start-ps", "1"],
+        "electrolyte": ["--mobile", "Li", "--discover-sites-from-density"],
+    }
+    for task, options in commands.items():
+        args = parser.parse_args(["analyze", "run", task, *options])
+        assert args.drift_mode == "mass_weighted_com", task
+
+
+def test_collective_notice_quantifies_the_missing_framework_frame():
+    """Li6PS5Cl: (M_framework / M_total)^2 = 0.714 with zero total momentum."""
+
+    masses = np.asarray([6.94] * 6 + [30.974] + [32.06] * 5 + [35.45])
+    mobile = np.arange(6)
+
+    def notices(reference, *, collective, mode="mass_weighted_com"):
+        return no_framework_drift_notices(
+            drift_reference=reference,
+            drift_mode=mode,
+            masses=masses,
+            mobile=mobile,
+            collective=collective,
+        )
+
+    collective = " ".join(notices("none", collective=True))
+    assert "--drift-reference nonmobile" in collective
+    assert "0.714" in collective
+    # A whole-system reference leaves the framework recoil in place as well.
+    assert "0.714" in " ".join(notices("all", collective=True))
+    assert notices("all", collective=False) == []
+    assert "0.714" not in " ".join(notices("none", collective=False))
+    assert notices("nonmobile", collective=True) == []
+    assert notices("indices", collective=True) == []
+    # Mode ``none`` subtracts nothing, whatever the reference selection says.
+    assert "0.714" in " ".join(notices("nonmobile", collective=True, mode="none"))
+    # The unweighted mean of all 13 atoms: (7 / 13)^2.
+    assert "0.290" in " ".join(notices("all", collective=True, mode="arithmetic_mean"))
+
+
+def test_drift_notice_is_silent_without_a_framework():
+    assert (
+        no_framework_drift_notices(
+            drift_reference="none",
+            drift_mode="mass_weighted_com",
+            masses=np.full(4, 6.94),
+            mobile=np.arange(4),
+            collective=True,
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("task", ["msd", "electrolyte"])
+def test_cli_prints_the_warnings_of_a_result(task, monkeypatch, capsys):
+    """A warning that is only written to a JSON file is not seen."""
+
+    from mliport.analysis import runner
+    from mliport.cli import main
+
+    monkeypatch.setattr(
+        runner,
+        "run_analysis",
+        lambda _request: {
+            "status": "completed",
+            "analysis_id": "id",
+            "output_dir": "out",
+            "results": {"warnings": ["no drift correction"]},
+        },
+    )
+    options = ["--mobile", "Li"]
+    if task == "electrolyte":
+        options.append("--discover-sites-from-density")
+    assert main(["analyze", "run", task, *options]) == 0
+    assert "WARNING: no drift correction" in capsys.readouterr().out

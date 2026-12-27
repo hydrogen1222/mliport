@@ -1593,9 +1593,8 @@ Examples:
         choices=["none", "arithmetic_mean", "mass_weighted_com"],
         default="mass_weighted_com",
         help=(
-            "Explicit native-MSD centre definition (default mass-weighted COM); "
-            "the recorded definition must match kinisi for cross-backend "
-            "comparison."
+            "Centre definition of the framework drift (default mass-weighted "
+            "COM, the same for msd, transport and electrolyte)."
         ),
     )
     msd_parser.add_argument("--drift-indices", default=None)
@@ -1700,11 +1699,11 @@ Examples:
     transport_parser.add_argument(
         "--drift-mode",
         choices=["none", "arithmetic_mean", "mass_weighted_com"],
-        default="arithmetic_mean",
+        default="mass_weighted_com",
         help=(
-            "Explicit framework-drift centre definition. kinisi transport "
-            "pre-applies it once and records it; cross-backend comparisons "
-            "require matching definitions."
+            "Centre definition of the framework drift (default mass-weighted "
+            "COM, the same for msd, transport and electrolyte). It is applied "
+            "once, before kinisi, and recorded."
         ),
     )
     transport_parser.add_argument("--drift-indices", default=None)
@@ -1811,8 +1810,11 @@ Examples:
     electrolyte_parser.add_argument(
         "--drift-mode",
         choices=["none", "arithmetic_mean", "mass_weighted_com"],
-        default="arithmetic_mean",
-        help="Explicit GEMDAT framework-drift centre definition.",
+        default="mass_weighted_com",
+        help=(
+            "Centre definition of the framework drift (default mass-weighted "
+            "COM, the same for msd, transport and electrolyte)."
+        ),
     )
     electrolyte_parser.add_argument("--drift-indices", default=None)
     electrolyte_parser.add_argument(
@@ -3840,7 +3842,7 @@ def cmd_analyze(args: argparse.Namespace) -> int:
             print(f"WARNING: {warning}")
     elif args.analysis_task == "transport":
         _print_transport_summary(outcome.get("results") or {})
-    elif args.analysis_task == "msd":
+    elif args.analysis_task in {"msd", "electrolyte"}:
         for warning in (outcome.get("results") or {}).get("warnings", []):
             print(f"WARNING: {warning}")
     return 0

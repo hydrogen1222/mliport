@@ -110,11 +110,18 @@ def velocity_spectrum(
     else:
         raise ValueError("taper must be one-sided-cosine or none")
     windowed = vacf * window
-    raw = np.real(np.fft.rfft(windowed)) * interval_fs
+    # The transform is an integral that starts at lag 0, so lag 0 is worth half a
+    # step -- equivalently, this is half of the symmetric two-sided sum over
+    # C(-t) = C(t). A full step there adds C(0) * dt / 2 to every frequency: a flat
+    # background that never decays and takes half of the normalized area.
+    raw = (np.real(np.fft.rfft(windowed)) - 0.5 * windowed[0]) * interval_fs
     frequency_THz = np.fft.rfftfreq(len(vacf), d=interval_fs * 1.0e-15) / 1.0e12
     if normalization == "raw_spectrum":
         spectrum = raw.copy()
-        normalization_note = "raw discrete rFFT real part multiplied by dt_fs"
+        normalization_note = (
+            "one-sided cosine integral in fs: rFFT real part with lag 0 at half "
+            "weight, multiplied by dt_fs"
+        )
     elif normalization == "normalized_area":
         # NumPy 1.x is supported by the package and several model stacks.
         # Its trapz was renamed in NumPy 2 and removed in newer releases.
@@ -143,7 +150,8 @@ def velocity_spectrum(
         "not_phonon_dos": True,
         "name": "VACF-derived velocity spectrum",
         "transform_convention": (
-            "real part of rFFT of the one-sided normalized VACF after the "
-            "declared taper; negative estimates are retained"
+            "one-sided cosine integral of the normalized VACF after the declared "
+            "taper (rFFT real part, lag 0 at half weight); negative estimates are "
+            "retained"
         ),
     }
