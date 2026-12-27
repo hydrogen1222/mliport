@@ -325,3 +325,27 @@ def test_drift_notice_is_silent_without_a_framework():
         )
         == []
     )
+
+
+@pytest.mark.parametrize("task", ["msd", "electrolyte"])
+def test_cli_prints_the_warnings_of_a_result(task, monkeypatch, capsys):
+    """A warning that is only written to a JSON file is not seen."""
+
+    from mliport.analysis import runner
+    from mliport.cli import main
+
+    monkeypatch.setattr(
+        runner,
+        "run_analysis",
+        lambda _request: {
+            "status": "completed",
+            "analysis_id": "id",
+            "output_dir": "out",
+            "results": {"warnings": ["no drift correction"]},
+        },
+    )
+    options = ["--mobile", "Li"]
+    if task == "electrolyte":
+        options.append("--discover-sites-from-density")
+    assert main(["analyze", "run", task, *options]) == 0
+    assert "WARNING: no drift correction" in capsys.readouterr().out
