@@ -241,6 +241,32 @@ Remove intermediate files from a completed run.
 
 Convert between trajectory formats (XDATCAR ↔ ASE `.traj`); see [Outputs](outputs.md).
 
+### `mliport convert-npz`
+
+Turn a delta-encoded LAMMPS `.npz` trajectory into a `.lammpstrj` file that
+OVITO and VMD can open.
+
+```bash
+mliport convert-npz nvt.all.npz --data system.data
+```
+
+This writes `nvt.all.lammpstrj` (`-o` changes the name). The `.npz` must hold:
+
+| Key | Shape | Content |
+|---|---|---|
+| `step` | `(T,)` | MD step of each frame |
+| `box` | `(T, 3, 2)` | orthogonal box bounds `lo hi`, Å |
+| `x0` | `(N, 3)` | first frame, integers in 0.001 Å |
+| `delta` | `(T-1, N, 3)` | change from the previous frame, integers in 0.001 Å |
+
+The file stores no elements. `--data` takes them from a LAMMPS data file with a
+`Masses` section, matching atoms by ID; a warning is printed if its coordinates
+do not fit the first frame. Without `--data` all atoms have type 1.
+
+Coordinates are written unwrapped, and the box as periodic in all directions. To
+fold atoms back into the box, use *Wrap at periodic boundaries* in OVITO or
+`pbc wrap -all` in the VMD Tk console.
+
 ### `mliport structure`
 
 Rewrite a structure with an explicit PBC, cell or freeze set. The input file is
