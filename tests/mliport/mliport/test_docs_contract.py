@@ -426,6 +426,7 @@ _MIPORT_SUBCOMMANDS = frozenset(
         "template",
         "tui",
         "convert-xdatcar",
+        "convert-npz",
         "analyze",
         "queue",
         "doctor",

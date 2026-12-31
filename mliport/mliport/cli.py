@@ -1491,6 +1491,29 @@ Examples:
         help="Output file (default: <input>.vasp)",
     )
 
+    npz_parser = subparsers.add_parser(
+        "convert-npz",
+        help="Convert a delta-encoded LAMMPS .npz trajectory for OVITO/VMD",
+        description=(
+            "Write a LAMMPS .npz trajectory (step, box, x0, delta) as a "
+            ".lammpstrj file that OVITO and VMD can open."
+        ),
+    )
+    npz_parser.add_argument("input", type=str, help="Input .npz trajectory")
+    npz_parser.add_argument(
+        "--data",
+        type=str,
+        default=None,
+        help="LAMMPS data file of the same system, for atom types and elements",
+    )
+    npz_parser.add_argument(
+        "-o",
+        "--output",
+        type=str,
+        default=None,
+        help="Output file (default: <input name>.lammpstrj)",
+    )
+
     # Analysis v2: explicit scientific subcommands rather than a monolithic
     # list of loosely coupled tasks.
     analyze_parser = subparsers.add_parser(
@@ -3689,6 +3712,25 @@ def cmd_convert_xdatcar(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_convert_npz(args: argparse.Namespace) -> int:
+    """Convert a delta-encoded LAMMPS .npz trajectory to .lammpstrj."""
+    from mliport.writers.lammpstrj import convert_npz_to_lammpstrj  # noqa: PLC0415
+
+    try:
+        result = convert_npz_to_lammpstrj(args.input, args.output, data_file=args.data)
+    except Exception as exc:
+        print(f"Error: conversion failed: {exc}")
+        return 1
+    print(f"Converted {result.frames} frames, {result.atoms} atoms to: {result.path}")
+    if result.composition:
+        print(f"Elements from {args.data}: {result.composition}")
+    else:
+        print("All atoms are type 1; pass --data FILE to label the elements.")
+    if result.warning:
+        print(f"Warning: {result.warning}", file=sys.stderr)
+    return 0
+
+
 def _parse_index_list(value: str | None) -> list[int] | None:
     if value is None:
         return None
@@ -4168,6 +4210,7 @@ def _main(argv: list[str] | None = None) -> int:
         "doctor": cmd_doctor,
         "setup": cmd_setup,
         "convert-xdatcar": cmd_convert_xdatcar,
+        "convert-npz": cmd_convert_npz,
         "analyze": cmd_analyze,
         "queue": cmd_queue,
         "jobs": cmd_jobs,

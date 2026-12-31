@@ -237,6 +237,30 @@ mliport setup --json   # 机器可读
 
 在轨迹格式之间转换（XDATCAR ↔ ASE `.traj`）；见[输出文件](outputs.md)。
 
+### `mliport convert-npz`
+
+把差分编码的 LAMMPS `.npz` 轨迹转成 OVITO 和 VMD 能打开的 `.lammpstrj` 文件。
+
+```bash
+mliport convert-npz nvt.all.npz --data system.data
+```
+
+输出为 `nvt.all.lammpstrj`（可用 `-o` 改名）。`.npz` 中必须包含：
+
+| 键 | 形状 | 内容 |
+|---|---|---|
+| `step` | `(T,)` | 每一帧的 MD 步数 |
+| `box` | `(T, 3, 2)` | 正交盒子边界 `lo hi`，单位 Å |
+| `x0` | `(N, 3)` | 首帧坐标，整数，单位 0.001 Å |
+| `delta` | `(T-1, N, 3)` | 相对上一帧的变化量，整数，单位 0.001 Å |
+
+`.npz` 不含元素信息。`--data` 从带 `Masses` 段的 LAMMPS data 文件读取元素，按原子 ID
+对应；如果其中的坐标与首帧对不上，会打印警告。不给 `--data` 时所有原子都是类型 1。
+
+坐标按未折叠（unwrapped）写出，盒子按三个方向都周期处理。需要把原子折回盒内时，在
+OVITO 中用 *Wrap at periodic boundaries*，或在 VMD 的 Tk Console 中执行
+`pbc wrap -all`。
+
 ### `mliport structure`
 
 显式重写结构的 PBC、晶胞或冻结原子集合。输入文件是位置参数，`--output` 必填；

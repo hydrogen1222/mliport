@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`convert-npz`.** Converts a delta-encoded LAMMPS `.npz` trajectory
+  (`step`, `box`, `x0`, `delta`) to `.lammpstrj` for OVITO and VMD, with
+  elements from a LAMMPS data file (`--data`).
 - **`spectrum` no longer adds a constant background.** Lag 0 of the VACF was
   counted with a full time step instead of half, which added Δt/2 to every
   frequency. With the default `normalized_area` about half of the area was that
