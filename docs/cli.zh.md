@@ -261,6 +261,27 @@ mliport convert-npz nvt.all.npz --data system.data
 OVITO 中用 *Wrap at periodic boundaries*，或在 VMD 的 Tk Console 中执行
 `pbc wrap -all`。
 
+### `mliport convert-hdf5`
+
+同样的转换，用于 HDF5 轨迹。
+
+```bash
+mliport convert-hdf5 nvt.h5 --data system.data
+```
+
+程序按文件内容识别两种布局：
+
+- **H5MD**，即 LAMMPS 用 `dump ... h5md` 写出的格式。建议至少保存
+  `position image species`：
+  `dump 1 all h5md 1000 nvt.h5 position image species`。
+  还原未折叠坐标需要 `image`，没有它时坐标按原样写出。有 `species` 时保留原子类型，
+  `--data` 也可用于只含部分原子的轨迹（例如只存 Li）。文件里有多个粒子组时，用 `--group`
+  选一个。
+- **`step`、`box`、`x0`、`delta`**，与 `convert-npz` 相同，放在根目录或同一个组里。
+
+其他布局会被拒绝，并列出文件里有哪些数据集。文件没有注明单位时，长度按 Å 处理。H5MD 不记录
+盒子的下边界，所以盒子从 0 开始，可能与原子整体错开一点；按上面的方法把原子折回盒内即可。
+
 ### `mliport structure`
 
 显式重写结构的 PBC、晶胞或冻结原子集合。输入文件是位置参数，`--output` 必填；

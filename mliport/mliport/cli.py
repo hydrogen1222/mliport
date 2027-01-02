@@ -1500,19 +1500,37 @@ Examples:
         ),
     )
     npz_parser.add_argument("input", type=str, help="Input .npz trajectory")
-    npz_parser.add_argument(
-        "--data",
+
+    hdf5_parser = subparsers.add_parser(
+        "convert-hdf5",
+        help="Convert an HDF5 trajectory for OVITO/VMD",
+        description=(
+            "Write an HDF5 trajectory as a .lammpstrj file that OVITO and VMD can "
+            "open. Reads H5MD (LAMMPS 'dump h5md') and the step/box/x0/delta "
+            "layout of convert-npz."
+        ),
+    )
+    hdf5_parser.add_argument("input", type=str, help="Input .h5 / .hdf5 trajectory")
+    hdf5_parser.add_argument(
+        "--group",
         type=str,
         default=None,
-        help="LAMMPS data file of the same system, for atom types and elements",
+        help="Particle group, if an H5MD file holds more than one",
     )
-    npz_parser.add_argument(
-        "-o",
-        "--output",
-        type=str,
-        default=None,
-        help="Output file (default: <input name>.lammpstrj)",
-    )
+    for trajectory_parser in (npz_parser, hdf5_parser):
+        trajectory_parser.add_argument(
+            "--data",
+            type=str,
+            default=None,
+            help="LAMMPS data file of the same system, for atom types and elements",
+        )
+        trajectory_parser.add_argument(
+            "-o",
+            "--output",
+            type=str,
+            default=None,
+            help="Output file (default: <input name>.lammpstrj)",
+        )
 
     # Analysis v2: explicit scientific subcommands rather than a monolithic
     # list of loosely coupled tasks.
@@ -3712,18 +3730,30 @@ def cmd_convert_xdatcar(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_convert_npz(args: argparse.Namespace) -> int:
-    """Convert a delta-encoded LAMMPS .npz trajectory to .lammpstrj."""
-    from mliport.writers.lammpstrj import convert_npz_to_lammpstrj  # noqa: PLC0415
+def cmd_convert_lammpstrj(args: argparse.Namespace) -> int:
+    """Convert a .npz or HDF5 trajectory to .lammpstrj."""
+    from mliport.writers.lammpstrj import (  # noqa: PLC0415
+        convert_hdf5_to_lammpstrj,
+        convert_npz_to_lammpstrj,
+    )
 
     try:
-        result = convert_npz_to_lammpstrj(args.input, args.output, data_file=args.data)
+        if args.command == "convert-hdf5":
+            result = convert_hdf5_to_lammpstrj(
+                args.input, args.output, data_file=args.data, group=args.group
+            )
+        else:
+            result = convert_npz_to_lammpstrj(
+                args.input, args.output, data_file=args.data
+            )
     except Exception as exc:
         print(f"Error: conversion failed: {exc}")
         return 1
     print(f"Converted {result.frames} frames, {result.atoms} atoms to: {result.path}")
     if result.composition:
         print(f"Elements from {args.data}: {result.composition}")
+    elif result.typed:
+        print("Atom types are kept; pass --data FILE to label the elements.")
     else:
         print("All atoms are type 1; pass --data FILE to label the elements.")
     if result.warning:
@@ -4210,7 +4240,8 @@ def _main(argv: list[str] | None = None) -> int:
         "doctor": cmd_doctor,
         "setup": cmd_setup,
         "convert-xdatcar": cmd_convert_xdatcar,
-        "convert-npz": cmd_convert_npz,
+        "convert-npz": cmd_convert_lammpstrj,
+        "convert-hdf5": cmd_convert_lammpstrj,
         "analyze": cmd_analyze,
         "queue": cmd_queue,
         "jobs": cmd_jobs,
