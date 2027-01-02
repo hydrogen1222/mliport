@@ -291,8 +291,8 @@ Examples:
             "--inference-mode",
             type=str,
             default=None,
-            choices=["default", "turbo"],
-            help="UMA inference mode (default: task-specific; turbo is rejected for other engines).",
+            choices=["default", "turbo", "fp64"],
+            help="UMA inference mode (default: task-specific; turbo/fp64 are rejected for other engines).",
         )
         p.add_argument(
             "--dpa-runtime",

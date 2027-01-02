@@ -269,7 +269,11 @@ class ConfigScreen(Screen):
 
                 yield Label("UMA Inference Mode:", id="inference-mode-label")
                 yield Select(
-                    options=[("default", "default"), ("turbo", "turbo")],
+                    options=[
+                        ("default", "default"),
+                        ("turbo", "turbo"),
+                        ("fp64", "fp64"),
+                    ],
                     value=self.app.get_config("inference_mode", "default"),
                     id="inference-mode-select",
                 )

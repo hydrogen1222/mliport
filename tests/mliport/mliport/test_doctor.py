@@ -37,7 +37,7 @@ def _mock_4090_runtime(monkeypatch, arch_list, *, total_memory=24564 * 1024**2):
 
     _controlled_environment(
         monkeypatch,
-        **{"fairchem-core": "2.25.0", "torch": "2.13.0+cu130"},
+        **{"fairchem-core": "2.27.0", "torch": "2.13.0+cu130"},
     )
     monkeypatch.setattr(
         "mliport.doctor.detect_gpus",
@@ -218,12 +218,6 @@ def test_model_probe_requires_explicit_task(monkeypatch, tmp_path):
 @pytest.mark.skipif(
     sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
 )
-@pytest.mark.skipif(
-    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
-)
-@pytest.mark.skipif(
-    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
-)
 def test_model_and_structure_probe_is_reported(monkeypatch, tmp_path):
     _controlled_environment(monkeypatch, **{"mace-torch": "0.3.17"})
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
@@ -282,12 +276,6 @@ def test_model_and_structure_probe_is_reported(monkeypatch, tmp_path):
 @pytest.mark.skipif(
     sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
 )
-@pytest.mark.skipif(
-    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
-)
-@pytest.mark.skipif(
-    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
-)
 def test_cuda_target_fails_when_framework_cannot_see_gpu(monkeypatch):
     from mliport.gpu_setup import GpuInfo
 
@@ -321,7 +309,7 @@ def test_cuda_target_fails_when_framework_cannot_see_gpu(monkeypatch):
 def _unexpected_failures(checks: list[dict]) -> list[dict]:
     """Failures other than the documented interpreter-vs-installer-pin one.
 
-    The UMA installer pin (fairchem-core==2.25.0) requires Python >=3.11, so
+    The UMA installer pin (fairchem-core==2.27.0) requires Python >=3.11, so
     on a 3.10 interpreter doctor reports "UMA installer Python constraint"
     as fail by design. These tests exercise the GPU recommendation logic,
     not that constraint.

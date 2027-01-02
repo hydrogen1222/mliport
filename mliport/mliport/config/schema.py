@@ -300,9 +300,11 @@ _SPECS: list[OptionSpec] = [
         str,
         frozenset({"calculator"}),
         aliases={"INFERENCE_MODE"},
-        choices=("default", "turbo"),
+        choices=("default", "turbo", "fp64"),
         description=(
-            "UMA inference mode. Non-default modes are rejected for other engines."
+            "UMA inference mode: default (single_point), turbo (md_multigpu) "
+            "or fp64 (single_point_fp64). Non-default modes are rejected for "
+            "other engines."
         ),
     ),
     # --- MACE calculator options (plan section 11.1 / 12) ---

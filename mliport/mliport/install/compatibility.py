@@ -378,23 +378,24 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="uma",
         label="UMA (FAIRChem)",
         distribution="fairchem-core",
-        version="2.25.0",
+        version="2.27.0",
         framework="torch",
         upstream_constraint="torch~=2.13.0",
         requires_python=SpecifierSet(">=3.11,<3.15"),
         venv_name=".venv",
+        install_extra=("warp-lang==1.17.0",),
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.13.0",
                 upstream_supported=False,
-                notes="Experimental. fairchem-core 2.25.0 → torch~=2.13.0. "
+                notes="Experimental. fairchem-core 2.27.0 → torch~=2.13.0. "
                 "Maxwell via cu126 legacy channel; upstream does not test this GPU.",
             ),
             "pascal": BackendArchProfile(
                 framework_version="2.13.0",
                 upstream_supported=True,
                 notes="torch 2.13.0+cu126 includes sm_60 kernel. "
-                "fairchem-core 2.25.0 constraint torch~=2.13.0 satisfied.",
+                "fairchem-core 2.27.0 constraint torch~=2.13.0 satisfied.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.13.0",

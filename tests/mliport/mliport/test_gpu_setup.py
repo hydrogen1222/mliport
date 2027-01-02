@@ -184,7 +184,7 @@ def test_engine_install_commands_uma_explicit() -> None:
     cmds = engine_install_commands(None, "uma")
     joined = "\n".join(cmds)
     assert "uv sync" not in joined
-    assert "fairchem-core==2.25.0" in joined
+    assert "fairchem-core==2.27.0" in joined
     assert (
         "-e './mliport[analysis-all]'" in joined
         or "-e ./mliport[analysis-all]" in joined
@@ -196,5 +196,5 @@ def test_engine_install_commands_maxwell_experimental() -> None:
     cmds = engine_install_commands([_gpu(5, 2)], "uma")
     joined = "\n".join(cmds)
     # Should still produce explicit UMA install (torch + fairchem-core).
-    assert "fairchem-core==2.25.0" in joined
+    assert "fairchem-core==2.27.0" in joined
     assert "torch==2.13.0" in joined

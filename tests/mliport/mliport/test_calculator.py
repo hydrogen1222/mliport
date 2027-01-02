@@ -158,15 +158,19 @@ class TestNoImplicitAccelerationPresets:
     records the effective one; nothing can silently pick a third.
     """
 
-    def test_only_the_two_supported_presets_exist(self):
+    def test_only_the_supported_presets_exist(self):
         modes = set(UMACalculator.VALID_INFERENCE_MODES)
-        assert modes == {"default", "turbo"}
+        assert modes == {"default", "turbo", "fp64"}
         assert "nitro" not in modes
 
     def test_presets_map_to_upstream_presets_without_nitro(self):
-        """default -> batch and turbo -> multigpu reproduce the old numbers."""
+        """default/turbo keep the old numerical settings; fp64 is explicit."""
         mapping = dict(UMACalculator.INFERENCE_PRESETS)
-        assert mapping == {"default": "batch", "turbo": "multigpu"}
+        assert mapping == {
+            "default": "single_point",
+            "turbo": "md_multigpu",
+            "fp64": "single_point_fp64",
+        }
 
     def test_nitro_is_rejected_by_the_calculator(self):
         with (
@@ -215,6 +219,8 @@ class _FakeSettings:
         self.nitro = kwargs.get("nitro", False)
         self.activation_checkpointing = True
         self.torch_num_threads = None
+        self.base_precision_dtype = kwargs.get("base_precision_dtype", "torch.float32")
+        self.internal_graph_gen_version = 2
 
 
 def _install_fake_fairchem(monkeypatch, guess):
@@ -249,31 +255,54 @@ def _install_fake_fairchem(monkeypatch, guess):
 class TestInferencePresetMapping:
     """The upstream preset that really runs is chosen by mliport, not upstream."""
 
-    def test_default_maps_to_the_upstream_batch_preset(self, monkeypatch):
+    def test_default_maps_to_single_point(self, monkeypatch):
         recorded = _install_fake_fairchem(
-            monkeypatch, lambda name: _FakeSettings() if name == "batch" else None
+            monkeypatch,
+            lambda name: _FakeSettings() if name == "single_point" else None,
         )
         with patch.object(Path, "exists", return_value=True):
             calc = UMACalculator(model_path="fake.pt", device="cpu")
             calc.load_predictor()
-        assert calc._effective_preset == "batch"
+        assert calc._effective_preset == "single_point"
+        assert calc._effective_dtype == "float32"
         assert recorded["settings"].nitro is False
+        assert recorded["settings"].internal_graph_gen_version == 2
 
-    def test_turbo_maps_to_the_upstream_multigpu_preset(self, monkeypatch):
+    def test_turbo_maps_to_md_multigpu(self, monkeypatch):
         recorded = _install_fake_fairchem(
             monkeypatch,
-            lambda name: _FakeSettings(tf32=True, compile=True)
-            if name == "multigpu"
-            else None,
+            lambda name: (
+                _FakeSettings(tf32=True, compile=True)
+                if name == "md_multigpu"
+                else None
+            ),
         )
         with patch.object(Path, "exists", return_value=True):
             calc = UMACalculator(
                 model_path="fake.pt", device="cpu", inference_mode="turbo"
             )
             calc.load_predictor()
-        assert calc._effective_preset == "multigpu"
+        assert calc._effective_preset == "md_multigpu"
         assert recorded["settings"].tf32 is True
         assert recorded["settings"].nitro is False
+
+    def test_fp64_maps_to_single_point_fp64_and_records_dtype(self, monkeypatch):
+        recorded = _install_fake_fairchem(
+            monkeypatch,
+            lambda name: (
+                _FakeSettings(base_precision_dtype="torch.float64")
+                if name == "single_point_fp64"
+                else None
+            ),
+        )
+        with patch.object(Path, "exists", return_value=True):
+            calc = UMACalculator(
+                model_path="fake.pt", device="cpu", inference_mode="fp64"
+            )
+            calc.load_predictor()
+        assert calc._effective_preset == "single_point_fp64"
+        assert calc._effective_dtype == "float64"
+        assert str(recorded["settings"].base_precision_dtype) == "torch.float64"
 
     def test_a_preset_that_turns_nitro_on_is_refused(self, monkeypatch):
         _install_fake_fairchem(monkeypatch, lambda name: _FakeSettings(nitro=True))
@@ -289,5 +318,53 @@ class TestInferencePresetMapping:
         _install_fake_fairchem(monkeypatch, guess)
         with patch.object(Path, "exists", return_value=True):
             calc = UMACalculator(model_path="fake.pt", device="cpu")
-            with pytest.raises(RuntimeError, match="fairchem-core 2.25.0"):
+            with pytest.raises(RuntimeError, match="fairchem-core 2.27.0"):
                 calc.load_predictor()
+
+
+def test_merge_mole_consistency_error_names_the_fix(monkeypatch):
+    """A batch with mixed compositions under turbo must name INFERENCE_MODE=default."""
+
+    class MergeMoleConsistencyError(RuntimeError):
+        pass
+
+    recorded = _install_fake_fairchem(
+        monkeypatch,
+        lambda name: (
+            _FakeSettings(tf32=True, compile=True)
+            if name == "md_multigpu"
+            else _FakeSettings()
+        ),
+    )
+    assert recorded is not None
+    calculators = sys.modules["fairchem.core"]
+
+    class FakeCalculator:
+        def __init__(self, predict_unit=None, task_name=None):
+            self.predict_unit = predict_unit
+
+        def calculate(self, atoms=None, properties=None, system_changes=None):
+            raise MergeMoleConsistencyError("Compositions differ from merged model")
+
+    calculators.FAIRChemCalculator = FakeCalculator
+    with patch.object(Path, "exists", return_value=True):
+        calc = UMACalculator(model_path="fake.pt", device="cpu", inference_mode="turbo")
+        small = calc.get_calculator()
+    with pytest.raises(RuntimeError, match="INFERENCE_MODE = default") as excinfo:
+        small.calculate()
+    assert "MergeMoleConsistencyError" in str(excinfo.value)
+    assert "single_point" in str(excinfo.value)
+
+
+def test_real_fairchem_preset_settings_match_legacy_names():
+    """Pin the numerical equivalence of the mapped fairchem-core 2.27 presets."""
+    pytest.importorskip("fairchem.core.units.mlip_unit.api.inference")
+    from fairchem.core.units.mlip_unit.api.inference import guess_inference_settings
+
+    assert guess_inference_settings("single_point") == guess_inference_settings("batch")
+    assert guess_inference_settings("md_multigpu") == guess_inference_settings(
+        "multigpu"
+    )
+    fp64 = guess_inference_settings("single_point_fp64")
+    assert str(fp64.base_precision_dtype).endswith("float64")
+    assert fp64.internal_graph_gen_version == 2

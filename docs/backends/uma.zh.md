@@ -24,7 +24,7 @@ Meta FAIR 的 UMA 模型通过上游的 `fairchem-core` 加载。`--model-type` 
 <!-- BEGIN GENERATED: environment -->
 | 环境 | Python | 运行时 |
 |---|---|---|
-| `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.25.0` (torch 2.13.0) |
+| `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.27.0` (torch 2.13.0) |
 
 ```bash
 ./scripts/install_mliport.sh --engines uma --device auto

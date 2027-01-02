@@ -157,7 +157,9 @@ def build_model_record(
         )
     calculator_options = dict(resolved.calculator_options)
     dtype_requested = calculator_options.get("default_dtype")
-    dtype_effective = info.get("default_dtype")
+    dtype_effective = info.get("dtype_effective")
+    if dtype_effective is None:
+        dtype_effective = info.get("default_dtype")
     if dtype_effective is None and info.get("model_precision"):
         dtype_effective = info["model_precision"]
     head_requested = calculator_options.get("head")

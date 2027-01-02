@@ -120,7 +120,7 @@ NEP 不在默认引擎列表中，因为其原生 GPU 运行时需要单独编�
 <!-- BEGIN GENERATED: backend-matrix -->
 | 后端 | 环境 | Python | 运行时 |
 |---|---|---|---|
-| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.25.0` (torch 2.13.0) |
+| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.27.0` (torch 2.13.0) |
 | MACE | `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
 | DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
 | NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |

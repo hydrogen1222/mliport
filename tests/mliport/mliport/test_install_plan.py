@@ -19,7 +19,7 @@ from mliport.install.plan import (
 
 
 def test_backend_python_intersection_before_clean_plan():
-    with pytest.raises(InstallPlanError, match="fairchem-core==2.25.0"):
+    with pytest.raises(InstallPlanError, match="fairchem-core==2.27.0"):
         generate_plan(None, ["uma"], python_version="3.10", device="cpu", clean=True)
     with pytest.raises(InstallPlanError, match="mace-torch==0.3.17"):
         generate_plan(None, ["mace"], python_version="3.10", device="cpu", clean=True)
@@ -78,7 +78,7 @@ def test_uma_explicit_install_v100() -> None:
     assert "uv sync" not in argv
     assert "torch==2.13.0" in argv
     assert "cu126" in argv
-    assert "fairchem-core==2.25.0" in argv
+    assert "fairchem-core==2.27.0" in argv
     assert "-e ./mliport" in argv
 
 
@@ -88,7 +88,7 @@ def test_uma_explicit_install_cpu() -> None:
     assert "uv sync" not in argv
     assert "torch==2.13.0+cpu" in argv
     assert "https://download.pytorch.org/whl/cpu" in argv
-    assert "fairchem-core==2.25.0" in argv
+    assert "fairchem-core==2.27.0" in argv
 
 
 # ---------------------------------------------------------------------------
