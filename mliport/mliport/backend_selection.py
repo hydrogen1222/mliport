@@ -99,7 +99,7 @@ Choose one of:
   --model-type uma
   --model-type sevennet
   --model-type hyff
-  --model-type nep   (also needs --nep-runtime ase|gpumd)
+  --model-type nep   (also needs --nep-runtime ase|gpumd|wpe)
 
 or use a configured model alias/profile."""
 
@@ -181,8 +181,11 @@ def task_options_for(model_type: str | None) -> tuple[tuple[str, str], ...]:
 # NEP dual-runtime contract (PR #61 §C / §B)
 # ---------------------------------------------------------------------------
 
-#: The two NEP execution runtimes.  There is deliberately no ``auto``.
-NEP_RUNTIMES: tuple[str, ...] = ("ase", "gpumd")
+#: The NEP execution runtimes.  There is deliberately no ``auto``.
+NEP_RUNTIMES: tuple[str, ...] = ("ase", "gpumd", "wpe")
+
+#: Runtimes that are one native GPUMD process per run.
+NATIVE_NEP_RUNTIMES: frozenset[str] = frozenset({"gpumd", "wpe"})
 
 #: Calculation types each NEP runtime can actually perform.
 #:
@@ -196,6 +199,7 @@ NEP_RUNTIMES: tuple[str, ...] = ("ase", "gpumd")
 NEP_CALC_TYPES_BY_RUNTIME: dict[str, frozenset[str]] = {
     "ase": frozenset({"sp", "opt", "md", "neb", "batch", "confsearch"}),
     "gpumd": frozenset({"sp", "opt", "md"}),
+    "wpe": frozenset({"sp", "opt", "md"}),
 }
 
 #: Human-readable description of each runtime, used by CLI/TUI/doctor/docs.
@@ -208,6 +212,10 @@ NEP_RUNTIME_DESCRIPTIONS: dict[str, str] = {
         "native gpumd process: one GPU process per run, float32 inference, "
         "continuous NVE/NVT integration (SP, fixed-cell/box optimisation, MD)"
     ),
+    "wpe": (
+        "native gpumd-wpe process: GPUMD with the closed-source Wisevolve "
+        "Potential Engine computing the forces; same workflows as 'gpumd'"
+    ),
 }
 
 NEP_RUNTIME_REQUIRED_MESSAGE = """NEP requires an explicit execution runtime.
@@ -215,6 +223,7 @@ NEP_RUNTIME_REQUIRED_MESSAGE = """NEP requires an explicit execution runtime.
 Choose one:
   --nep-runtime ase     (Calorine CPUNEP on cpu / GPUNEP on cuda)
   --nep-runtime gpumd   (native gpumd process on cuda)
+  --nep-runtime wpe     (native gpumd-wpe process on cuda; needs the WPE library)
 
 or set NEP_RUNTIME in the INCAR/settings/model alias. mliport will not infer
 the runtime from the device or pick one for you."""
@@ -235,7 +244,7 @@ def normalize_nep_runtime(value: str | None) -> str:
 def normalize_device_for_nep(runtime: str, device: str | None) -> str:
     """Return the runtime's canonical device string, or raise.
 
-    ``runtime="gpumd"`` has no CPU implementation here: a CPU request must be
+    The native runtimes have no CPU implementation here: a CPU request must be
     rejected rather than quietly downgraded to ``CPUNEP``, because the two
     runtimes report different precisions and different per-step costs.
     """
@@ -254,10 +263,10 @@ def normalize_device_for_nep(runtime: str, device: str | None) -> str:
                 f"Invalid device {device!r} for NEP: the CUDA index must be an "
                 "integer (cuda:0, cuda:1, ...)."
             )
-    if runtime == "gpumd" and text == "cpu":
+    if runtime in NATIVE_NEP_RUNTIMES and text == "cpu":
         raise ValueError(
-            "NEP_RUNTIME=gpumd has no CPU implementation. Use "
-            "NEP_RUNTIME=gpumd with DEVICE=cuda[:N], or switch explicitly to "
+            f"NEP_RUNTIME={runtime} has no CPU implementation. Use "
+            f"NEP_RUNTIME={runtime} with DEVICE=cuda[:N], or switch explicitly to "
             "NEP_RUNTIME=ase with DEVICE=cpu (a different execution path)."
         )
     return text
@@ -297,6 +306,7 @@ __all__ = [
     "ALL_CALCULATOR_OPTION_KEYS",
     "CALCULATOR_OPTION_KEYS",
     "DISPERSION_OPTION_KEYS",
+    "NATIVE_NEP_RUNTIMES",
     "NEP_CALC_TYPES_BY_RUNTIME",
     "NEP_RUNTIMES",
     "NEP_RUNTIME_DESCRIPTIONS",

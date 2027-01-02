@@ -14,6 +14,9 @@
 - **NEP follows current GPUMD.** Both NEP file formats are recognised,
   `scripts/build_gpumd.sh` builds a tested commit into `.gpumd/`, and the binary
   finds the CUDA libraries without `LD_LIBRARY_PATH`.
+- **`NEP_RUNTIME=wpe`** runs native GPUMD with the Wisevolve Potential Engine.
+  `scripts/build_gpumd.sh --wpe DIR --wpe-lib DIR` builds it from the GPUMD version
+  that WPE 1.0.0 fits, beside the normal `gpumd`. You supply the WPE library.
 - **`--source china` measures the mainland mirrors** and uses the fastest one. One
   engine that fails no longer stops the others, and a git repository that cannot
   be reached is reported before anything is installed.

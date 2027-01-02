@@ -101,7 +101,7 @@ device = cuda
 
 - A `[model:NAME]` section must declare `engine` (`uma`, `mace`, `dpa`,
   `grace` or `nep`; `fairchem` is another name for `uma`). A NEP alias also
-  needs `nep_runtime = ase|gpumd`, because the two runtimes differ in precision
+  needs `nep_runtime = ase|gpumd|wpe`, because the runtimes differ in precision
   and in what workflows they can run.
 - A `[profile:NAME]` section bundles calculator and run options without
   naming a model.

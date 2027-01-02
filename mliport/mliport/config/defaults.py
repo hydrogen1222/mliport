@@ -247,8 +247,8 @@ def _neutral_model_section() -> list[str]:
         "#   MODEL_TYPE = SEVENNET TASK = bulk  # optional: HEAD (modal)",
         "#   MODEL_TYPE = HYFF   TASK = bulk    # HYFF_ENGINE = eager|fast",
         "#   MODEL_TYPE = GRACE  TASK = bulk    # optional: NEIGHBOR_CACHE",
-        "#   MODEL_TYPE = NEP    TASK = bulk    NEP_RUNTIME = ase|gpumd",
-        "#                       (gpumd also needs NEP_GPUMD_COMMAND)",
+        "#   MODEL_TYPE = NEP    TASK = bulk    NEP_RUNTIME = ase|gpumd|wpe",
+        "#                       (gpumd, wpe: NEP_GPUMD_COMMAND if not in .gpumd/)",
     ]
 
 
@@ -309,7 +309,7 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
         # NEP has two execution runtimes; the runtime is a required user
         # decision and is never inferred (PR #61 section C).
         lines.append("TASK = bulk")
-        lines.append("NEP_RUNTIME = ase  # ase | gpumd (required)")
+        lines.append("NEP_RUNTIME = ase  # ase | gpumd | wpe (required)")
         lines.append("# NEP_GPUMD_COMMAND = /path/to/gpumd")
     else:  # pragma: no cover - require_model_type validates before this point
         lines.append("TASK = bulk")

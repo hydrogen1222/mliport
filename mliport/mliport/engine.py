@@ -281,7 +281,9 @@ class CalculationEngine:
         The native path is a job-level external process, so it must never be
         routed through :class:`CalculatorFactory`/an ASE runner (PR #61 A.5).
         """
-        return self.nep_runtime == "gpumd"
+        from mliport.backend_selection import NATIVE_NEP_RUNTIMES  # noqa: PLC0415
+
+        return self.nep_runtime in NATIVE_NEP_RUNTIMES
 
     def _validate_nep_selection(self) -> None:
         """Fail closed on an invalid NEP runtime/device/workflow combination.
@@ -310,16 +312,19 @@ class CalculationEngine:
         command = self._effective_calculator_options().get("nep_gpumd_command")
         self._resolved_gpumd_command: str | None = None
         self._resolved_gpumd_source: str | None = None
-        if runtime == "gpumd" or (runtime == "ase" and self.config.device != "cpu"):
+        if runtime != "ase" or self.config.device != "cpu":
             try:
-                resolved_path, resolved_source = resolve_gpumd_executable(command)
-            except (ValueError, FileNotFoundError, PermissionError) as exc:
-                raise ValueError(
-                    f"{exc} (NEP_GPUMD_COMMAND / --gpumd-command, "
-                    "MLIPORT_GPUMD_COMMAND, <repo>/.gpumd/gpumd, PATH)"
-                ) from exc
+                resolved_path, resolved_source = resolve_gpumd_executable(
+                    command, runtime="gpumd" if runtime == "ase" else runtime
+                )
+            except (FileNotFoundError, PermissionError) as exc:
+                raise ValueError(str(exc)) from exc
             self._resolved_gpumd_command = str(resolved_path)
             self._resolved_gpumd_source = resolved_source
+        if runtime == "wpe" and Path(self.config.model_path).is_file():
+            from mliport.gpumd.wpe import require_supported_model  # noqa: PLC0415
+
+            require_supported_model(self.config.model_path)
 
     def _effective_calculator_options(self) -> dict:
         """Return calculator options, merging legacy ``options`` calc keys."""
@@ -673,7 +678,7 @@ class CalculationEngine:
             task=self.config.task,
             model_path=str(self.config.model_path),
             extra={
-                "nep_runtime": "gpumd",
+                "nep_runtime": self.nep_runtime,
                 "device_requested": self.config.device,
                 "per_call_subprocess": False,
                 "native_single_process": True,
@@ -699,8 +704,9 @@ class CalculationEngine:
             # directory; the runner then moves the previous raw tree aside
             # instead of appending to it.
             "allow_existing_native": bool(self.config.overwrite),
+            "nep_runtime": self.nep_runtime,
             "identity_extra": {
-                "nep_runtime": "gpumd",
+                "nep_runtime": self.nep_runtime,
                 "device_requested": self.config.device,
                 "actual_device_uuid": visible,
                 "per_call_subprocess": False,

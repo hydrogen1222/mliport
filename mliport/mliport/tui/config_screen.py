@@ -286,6 +286,7 @@ class ConfigScreen(Screen):
                     options=[
                         ("ase - Calorine CPUNEP/GPUNEP calculator", "ase"),
                         ("gpumd - native gpumd process (cuda)", "gpumd"),
+                        ("wpe - native GPUMD with Wisevolve engine (cuda)", "wpe"),
                     ],
                     value=self.app.get_config("nep_runtime", "ase") or Select.NULL,
                     allow_blank=True,
@@ -1620,6 +1621,7 @@ class ConfigScreen(Screen):
             self.app.update_config("hyff_engine", None)
         if model_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
+                NATIVE_NEP_RUNTIMES,
                 normalize_device_for_nep,
                 normalize_nep_runtime,
             )
@@ -1638,12 +1640,16 @@ class ConfigScreen(Screen):
             self.app.update_config("nep_runtime", nep_runtime)
             command = self.query_one("#nep-command-input", Input).value.strip()
             self.app.update_config("nep_gpumd_command", command or None)
-            if nep_runtime == "gpumd" and not command:
-                self.notify(
-                    "NEP_RUNTIME=gpumd needs the gpumd executable path",
-                    severity="error",
+            if nep_runtime in NATIVE_NEP_RUNTIMES:
+                from mliport.gpumd.process import (  # noqa: PLC0415
+                    resolve_gpumd_executable,
                 )
-                return
+
+                try:
+                    resolve_gpumd_executable(command or None, runtime=nep_runtime)
+                except (OSError, ValueError) as exc:
+                    self.notify(str(exc), severity="error")
+                    return
             # Clearing a stale D3 request is required: the resolver rejects
             # NEP + D3 rather than silently dropping the correction.
             self.app.update_config("d3", None)

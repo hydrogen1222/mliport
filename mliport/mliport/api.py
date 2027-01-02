@@ -240,8 +240,9 @@ def run_single_point(
         default_dtype: MACE dtype override (float32 or float64).
         head: MACE head or DeepMD/DPA multi-task branch name.
         nep_runtime: Explicit NEP execution runtime, ``"ase"`` (Calorine
-            CPUNEP on cpu / GPUNEP on cuda) or ``"gpumd"`` (one native
-            gpumd process per job on cuda). Required with
+            CPUNEP on cpu / GPUNEP on cuda), ``"gpumd"`` (one native
+            gpumd process per job on cuda) or ``"wpe"`` (the same with
+            GPUMD built with the Wisevolve Potential Engine). Required with
             ``model_type="nep"``; never inferred or auto-fallen-back.
         nep_gpumd_command: Path to the ``gpumd`` executable, required by
             ``nep_runtime="gpumd"`` and by Calorine GPUNEP. Launched as
@@ -365,8 +366,9 @@ def run_optimization(
         default_dtype: MACE dtype override.
         head: MACE head or DeepMD/DPA multi-task branch name.
         nep_runtime: Explicit NEP execution runtime, ``"ase"`` (Calorine
-            CPUNEP on cpu / GPUNEP on cuda) or ``"gpumd"`` (one native
-            gpumd process per job on cuda). Required with
+            CPUNEP on cpu / GPUNEP on cuda), ``"gpumd"`` (one native
+            gpumd process per job on cuda) or ``"wpe"`` (the same with
+            GPUMD built with the Wisevolve Potential Engine). Required with
             ``model_type="nep"``; never inferred or auto-fallen-back.
         nep_gpumd_command: Path to the ``gpumd`` executable, required by
             ``nep_runtime="gpumd"`` and by Calorine GPUNEP. Launched as
@@ -519,8 +521,9 @@ def run_md(
         default_dtype: MACE dtype override.
         head: MACE head or DeepMD/DPA multi-task branch name.
         nep_runtime: Explicit NEP execution runtime, ``"ase"`` (Calorine
-            CPUNEP on cpu / GPUNEP on cuda) or ``"gpumd"`` (one native
-            gpumd process per job on cuda). Required with
+            CPUNEP on cpu / GPUNEP on cuda), ``"gpumd"`` (one native
+            gpumd process per job on cuda) or ``"wpe"`` (the same with
+            GPUMD built with the Wisevolve Potential Engine). Required with
             ``model_type="nep"``; never inferred or auto-fallen-back.
         nep_gpumd_command: Path to the ``gpumd`` executable, required by
             ``nep_runtime="gpumd"`` and by Calorine GPUNEP. Launched as
@@ -976,8 +979,9 @@ def calculate_energy(
         default_dtype: MACE dtype override.
         head: MACE head or DeepMD/DPA multi-task branch name.
         nep_runtime: Explicit NEP execution runtime, ``"ase"`` (Calorine
-            CPUNEP on cpu / GPUNEP on cuda) or ``"gpumd"`` (one native
-            gpumd process per job on cuda). Required with
+            CPUNEP on cpu / GPUNEP on cuda), ``"gpumd"`` (one native
+            gpumd process per job on cuda) or ``"wpe"`` (the same with
+            GPUMD built with the Wisevolve Potential Engine). Required with
             ``model_type="nep"``; never inferred or auto-fallen-back.
         nep_gpumd_command: Path to the ``gpumd`` executable, required by
             ``nep_runtime="gpumd"`` and by Calorine GPUNEP. Launched as

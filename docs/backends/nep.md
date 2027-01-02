@@ -5,7 +5,7 @@ supply a `nep.txt` trained for your elements and conditions; mliport does not
 ship, download or train one, and it cannot tell you whether a given `nep.txt`
 is accurate for your material. Everything below assumes you have such a file.
 
-Unlike the other four backends, NEP has **two execution runtimes**. You must
+Unlike the other backends, NEP has **three execution runtimes**. You must
 choose one:
 
 | `NEP_RUNTIME` | Device | Implementation | Numeric precision | One GPU call = |
@@ -13,6 +13,7 @@ choose one:
 | `ase` | `cpu` | `calorine.calculators.CPUNEP` | float64 | one in-process evaluation |
 | `ase` | `cuda[:N]` | `calorine.calculators.GPUNEP` | float32 | **one spawned `gpumd` process** |
 | `gpumd` | `cuda[:N]` | native `gpumd` process | float32 | the whole run |
+| `wpe` | `cuda[:N]` | native `gpumd-wpe` process, see [WPE](#wpe-a-faster-engine-for-native-gpumd) | float32 | the whole run |
 
 mliport never infers the runtime, never derives it from the device, and never
 falls back from one to the other. They differ in precision, in cost model and
@@ -95,6 +96,50 @@ path/source and SHA-256, and the first lines of its version banner. On CUDA,
 `doctor --engine nep --model nep.txt` also runs one real single point so a
 model-format mismatch shows up there.
 
+## WPE: a faster engine for native GPUMD
+
+The [Wisevolve Potential Engine](https://github.com/Wisevolve/Wisevolve-Potential-Engine)
+(WPE) replaces GPUMD's own NEP evaluation. It is linked into a separate program,
+`gpumd-wpe`. Input, output and workflows are the same as for `NEP_RUNTIME=gpumd`.
+
+You need two things: a checkout of the repository above, and the WPE binary
+package for your GPU architecture. The package is closed source and distributed
+by Wisevolve; mliport does not download it.
+
+```bash
+./scripts/build_gpumd.sh --wpe ../Wisevolve-Potential-Engine --wpe-lib ../wpe.so
+```
+
+`../wpe.so` is the unpacked package, the directory that holds
+`lib/libwisevolve_potential.so`. Keep it in place: the program loads the library
+from there. Then set
+
+```ini
+NEP_RUNTIME = wpe
+```
+
+**WPE lags behind GPUMD, so it uses its own GPUMD version.** WPE 1.0.0 needs a
+GPUMD from 2026-10-14 to 2026-11-19: GPUMD reformatted its copy of the WPE header
+on 2026-11-19, which the build rejects, and changed the force interface on
+2026-12-08, which the WPE adapter does not compile against. The script therefore
+builds `aa63ffdd60dc57c03b5641a9b29eb329514452c9` (2026-11-06) for WPE and
+leaves your newer `.gpumd/gpumd` alone.
+
+**Your model must be a `nep4` or `nep4_zbl` file.** A `format_version 1` file,
+such as the current NEP89, is refused with the command that exports it
+(`nep_model_converter.py --reverse`). WPE also needs a three-body `l_max` of 4 and
+at most 256 hidden neurons. All of this is checked before the run starts.
+
+mliport looks for the program in `NEP_GPUMD_COMMAND` / `--gpumd-command`, then
+`MLIPORT_GPUMD_WPE_COMMAND`, then `<repo>/.gpumd/gpumd-wpe`, then `PATH`. It never
+uses a plain `gpumd` instead, and `NEP_RUNTIME=gpumd` refuses a WPE build, so the
+recorded runtime is the engine that computed the run. The WPE version and the
+SHA-256 of its library are stored in `provenance.json`. Cite
+[arXiv:2610.17366](https://doi.org/10.48550/arXiv.2610.17366).
+
+Compare one structure with both runtimes before production: mliport's own check
+of WPE against native GPUMD on a GPU is still open.
+
 ## Model file formats
 
 GPUMD has two on-disk NEP formats and the banner does not distinguish them:
@@ -121,7 +166,7 @@ exact converter command for the other format, using GPUMD's
 ```ini
 MODEL_TYPE   = NEP
 MODEL_PATH   = /path/to/nep.txt
-NEP_RUNTIME  = gpumd          # ase | gpumd  (required)
+NEP_RUNTIME  = gpumd          # ase | gpumd | wpe  (required)
 NEP_GPUMD_COMMAND = /opt/gpumd/src/gpumd
 DEVICE       = cuda:0
 TASK         = bulk           # PBC semantic only; NEP has no task families
@@ -149,8 +194,8 @@ has no single identity.
 | `NEB` / CI-NEB | yes | **rejected** |
 | `batch`, `confsearch` | yes | **rejected** |
 
-The native runtime refuses `neb`, `batch` and `confsearch` with an error that
-names `NEP_RUNTIME=ase`. It does not reroute them. A NEB band driven by the
+The native runtimes (`gpumd` and `wpe`) refuse `neb`, `batch` and `confsearch`
+with an error that names `NEP_RUNTIME=ase`. They do not reroute them. A NEB band driven by the
 native process would need its own scheduler, and quietly switching runtimes
 would mix two potentials' absolute energies inside one ranking.
 
