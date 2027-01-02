@@ -92,8 +92,9 @@ _HEADER_PAIR = re.compile(
     r"([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*" r"(?:\"([^\"]*)\"|'([^']*)'|(\S+))"
 )
 _MINIMIZE_STEP = re.compile(
-    r"step\s+(\d+):\s+total_potential\s*=\s*([-+0-9.eE]+)\s*eV,"
-    r"\s*f_max\s*=\s*([-+0-9.eE]+)\s*eV/A"
+    r"step\s+(\d+):\s+"
+    r"(?:total_potential\s*=\s*(?P<energy>[-+0-9.eE]+)\s*eV,\s*)?"
+    r"f_max\s*=\s*(?P<fmax>[-+0-9.eE]+)\s*eV/A"
 )
 _MINIMIZE_COMMAND = re.compile(r"^\s*minimize\s+(?P<body>.+)$")
 
@@ -322,7 +323,7 @@ def _build_frame(
         symbol = tokens[species_start]
         if not symbol or not symbol[0].isalpha():
             raise GPUMDParseError(
-                f"frame {frame_index} atom {line_index}: invalid species " f"{symbol!r}"
+                f"frame {frame_index} atom {line_index}: invalid species {symbol!r}"
             )
         symbols.append(symbol)
 
@@ -340,8 +341,7 @@ def _build_frame(
                     _finite(
                         token,
                         context=(
-                            f"frame {frame_index} atom {line_index} "
-                            f"property {name!r}"
+                            f"frame {frame_index} atom {line_index} property {name!r}"
                         ),
                     )
                     for token in tokens[start : start + count]
@@ -795,10 +795,18 @@ def _parse_minimize_stdout(path: Path | None) -> dict[str, Any] | None:
     if not matches:
         return None
     last = matches[-1]
+    energy = next(
+        (
+            float(match.group("energy"))
+            for match in reversed(matches)
+            if match.group("energy") is not None
+        ),
+        None,
+    )
     return {
         "nsteps": int(last.group(1)),
-        "native_energy_eV": float(last.group(2)),
-        "native_fmax_eV_A": float(last.group(3)),
+        "native_energy_eV": energy,
+        "native_fmax_eV_A": float(last.group("fmax")),
         "reported_steps": [int(match.group(1)) for match in matches],
     }
 

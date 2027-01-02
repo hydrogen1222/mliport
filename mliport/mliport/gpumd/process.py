@@ -136,19 +136,53 @@ def _resolve_executable(executable: str) -> Path:
     return resolved
 
 
+#: Per native runtime: environment variable, file name, build arguments, users.
+_NATIVE_PROGRAMS: dict[str, tuple[str, str, str, str]] = {
+    "gpumd": (
+        "MLIPORT_GPUMD_COMMAND",
+        "gpumd",
+        "",
+        "Calorine GPUNEP and NEP_RUNTIME=gpumd both need gpumd",
+    ),
+    "wpe": (
+        "MLIPORT_GPUMD_WPE_COMMAND",
+        "gpumd-wpe",
+        " --wpe DIR --wpe-lib DIR",
+        "NEP_RUNTIME=wpe needs gpumd-wpe and never uses a plain gpumd",
+    ),
+}
+
+
 def resolve_gpumd_executable(
     configured: str | Path | None = None,
     *,
     env: Mapping[str, str] | None = None,
     repo_root: str | Path | None = None,
+    runtime: str = "gpumd",
 ) -> tuple[Path, str]:
     """Resolve the gpumd executable in the single documented lookup order.
 
     Order: explicit ``NEP_GPUMD_COMMAND`` / ``--gpumd-command``, then the
     ``MLIPORT_GPUMD_COMMAND`` environment variable, then
-    ``<repo>/.gpumd/gpumd``, then ``PATH``. Returns ``(path, source)``.
+    ``<repo>/.gpumd/gpumd``, then ``PATH``. ``runtime="wpe"`` looks for
+    ``gpumd-wpe`` and ``MLIPORT_GPUMD_WPE_COMMAND`` instead and never falls back
+    to ``gpumd``. Returns ``(path, source)``.
     """
+    from mliport.gpumd.wpe import require_matching_build  # noqa: PLC0415
+
+    found, source = _locate_gpumd(configured, env, repo_root, runtime)
+    require_matching_build(found, runtime)
+    return found, source
+
+
+def _locate_gpumd(
+    configured: str | Path | None,
+    env: Mapping[str, str] | None,
+    repo_root: str | Path | None,
+    runtime: str,
+) -> tuple[Path, str]:
     environ = os.environ if env is None else env
+    variable, program, build_arguments, needed_by = _NATIVE_PROGRAMS[runtime]
 
     def _checked(value: str | Path, source: str) -> tuple[Path, str]:
         text = str(value).strip()
@@ -182,9 +216,9 @@ def resolve_gpumd_executable(
 
     if configured is not None and str(configured).strip():
         return _checked(configured, "NEP_GPUMD_COMMAND")
-    env_value = str(environ.get("MLIPORT_GPUMD_COMMAND", "")).strip()
+    env_value = str(environ.get(variable, "")).strip()
     if env_value:
-        return _checked(env_value, "MLIPORT_GPUMD_COMMAND")
+        return _checked(env_value, variable)
     root: Path | None = None
     if repo_root is not None:
         root = Path(repo_root).expanduser().resolve()
@@ -197,19 +231,19 @@ def resolve_gpumd_executable(
             root = None
         if root is None:
             root = Path.cwd()
-    candidate = root / ".gpumd" / "gpumd"
+    candidate = root / ".gpumd" / program
     if candidate.is_file() and os.access(candidate, os.X_OK):
-        return candidate.resolve(), ".gpumd/gpumd"
-    located = shutil.which("gpumd", path=environ.get("PATH"))
+        return candidate.resolve(), f".gpumd/{program}"
+    located = shutil.which(program, path=environ.get("PATH"))
     if located is not None:
         resolved = Path(located).resolve()
         if resolved.is_file() and os.access(resolved, os.X_OK):
             return resolved, "PATH"
     raise ValueError(
-        "No gpumd_command / GPUMD executable found. Lookup order: "
-        "NEP_GPUMD_COMMAND / --gpumd-command, MLIPORT_GPUMD_COMMAND, "
-        "<repo>/.gpumd/gpumd, then PATH. Calorine GPUNEP and the native "
-        "runtime both need gpumd; build it with scripts/build_gpumd.sh."
+        f"No gpumd_command / GPUMD executable found. Lookup order: "
+        f"NEP_GPUMD_COMMAND / --gpumd-command, {variable}, "
+        f"<repo>/.gpumd/{program}, then PATH. {needed_by}; build it with "
+        f"scripts/build_gpumd.sh{build_arguments}."
     )
 
 

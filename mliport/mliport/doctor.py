@@ -494,7 +494,7 @@ try:
         options["accelerator"] = request["accelerator"]
     if request["probe_engine"] == "nep" and request.get("nep_runtime") == "ase":
         options["nep_runtime"] = "ase"
-    if request["probe_engine"] == "nep" and request.get("nep_runtime") == "gpumd":
+    if request["probe_engine"] == "nep" and request.get("nep_runtime") in {{"gpumd", "wpe"}}:
         from types import SimpleNamespace
         from mliport.gpumd.runner import NativeGPUMDRunner
         from mliport.nep_model_format import read_nep_model_metadata
@@ -522,6 +522,7 @@ try:
                 calc_type="sp",
                 output_dir=directory,
                 nep_path=request["model_path"],
+                nep_runtime=request["nep_runtime"],
                 verbose=False,
             ).execute(probe_atoms)
         energy = float(result["energy"])

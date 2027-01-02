@@ -504,11 +504,12 @@ _SPECS: list[OptionSpec] = [
         str,
         frozenset({"calculator.nep"}),
         aliases={"NEP_RUNTIME"},
-        choices=("ase", "gpumd"),
+        choices=("ase", "gpumd", "wpe"),
         description=(
-            "NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) "
-            "or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; "
-            "mliport never infers it or falls back between the two."
+            "NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator), "
+            "'gpumd' (native gpumd process) or 'wpe' (native GPUMD with the "
+            "Wisevolve Potential Engine). Required for MODEL_TYPE=nep; "
+            "mliport never infers it or falls back between them."
         ),
     ),
     OptionSpec(
@@ -517,7 +518,7 @@ _SPECS: list[OptionSpec] = [
         frozenset({"calculator.nep"}),
         aliases={"NEP_GPUMD_COMMAND", "gpumd_executable"},
         description=(
-            "Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the "
+            "Path to the gpumd executable for NEP_RUNTIME=gpumd or wpe (and for the "
             "GPUNEP ASE adapter). Launched as an argv list, never through a "
             "shell; its real path, version and SHA256 are recorded."
         ),

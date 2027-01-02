@@ -237,6 +237,8 @@ def build_model_record(
                 "gpumd_executable": info.get("gpumd_executable"),
                 "gpumd_sha256": info.get("gpumd_sha256"),
                 "gpumd_version": info.get("gpumd_version"),
+                "potential_engine": info.get("potential_engine"),
+                "wpe_library": info.get("wpe_library"),
             }
         )
     return record

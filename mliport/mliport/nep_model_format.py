@@ -183,6 +183,15 @@ def read_nep_model_metadata(path: str | Path) -> dict[str, Any]:
             for element, (r, a) in zip(elements, pairs, strict=True)
         ]
 
+    def whole_numbers(name: str) -> list[int] | None:
+        words = fields.get(name) or []
+        return (
+            [int(w) for w in words]
+            if words and all(w.isdigit() for w in words)
+            else None
+        )
+
+    ann = whole_numbers("ann")
     zbl: list[float] | None = None
     if "zbl" in fields:
         zbl = _float_fields(fields["zbl"], name="zbl")
@@ -211,6 +220,8 @@ def read_nep_model_metadata(path: str | Path) -> dict[str, Any]:
         "cutoff_by_element_A": by_element,
         "max_neighbours_radial": max_neighbours_radial,
         "max_neighbours_angular": max_neighbours_angular,
+        "l_max": whole_numbers("l_max"),
+        "hidden_neurons": ann[0] if ann else None,
         "zbl": zbl,
         "energy_reference_eV": energy_reference,
         "raw_first_line": first.strip(),

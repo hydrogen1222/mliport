@@ -268,9 +268,9 @@ class CalculatorFactory:
             # A NEP runtime the ASE adapter cannot express must be routed to
             # the native GPUMD runner, never turned into a per-step ASE
             # calculator (PR #61 section A.5).
-            if runtime == "gpumd":
+            if runtime != "ase":
                 raise ValueError(
-                    "NEP_RUNTIME=gpumd is a native gpumd process, not an ASE "
+                    f"NEP_RUNTIME={runtime} is a native gpumd process, not an ASE "
                     "calculator. The engine dispatches it to "
                     "mliport.gpumd.runner; do not construct it through "
                     "CalculatorFactory."

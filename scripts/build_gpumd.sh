@@ -3,20 +3,31 @@
 #
 # Usage:
 #   ./scripts/build_gpumd.sh [--source DIR]
+#   ./scripts/build_gpumd.sh --wpe DIR --wpe-lib DIR [--source DIR]
 #
 # Without --source, clones upstream GPUMD and checks out the tested commit.
 # With --source DIR, builds the existing checkout without touching its git
 # state (including uncommitted changes). Installs to <repo>/.gpumd/gpumd and
 # records commit, toolkit, architecture and SHA-256 in .gpumd/gpumd.json.
+#
+# With --wpe and --wpe-lib, builds <repo>/.gpumd/gpumd-wpe instead, for
+# NEP_RUNTIME=wpe. --wpe is a checkout of Wisevolve-Potential-Engine; --wpe-lib
+# is the unpacked binary package, which holds lib/libwisevolve_potential.so and
+# has to stay where it is. An existing .gpumd/gpumd is not changed.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TESTED_COMMIT="f5fce15f90e79d36c1e9a23b308b4b0d8c17f597"
 UPSTREAM_URL="https://github.com/brucefan1983/GPUMD.git"
+# GPUMD master after 2026-11-19 cannot be built with WPE 1.0.0.
+# Keep in step with WPE_GPUMD_COMMIT in mliport/mliport/gpumd/wpe.py.
+WPE_TESTED_COMMIT="aa63ffdd60dc57c03b5641a9b29eb329514452c9"
 SOURCE_DIR=""
+WPE_DIR=""
+WPE_LIB_DIR=""
 
 usage() {
-    sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -32,6 +43,16 @@ while [ $# -gt 0 ]; do
         --source=*)
             SOURCE_DIR="${1#--source=}"
             shift
+            ;;
+        --wpe)
+            [ $# -ge 2 ] || { echo "error: --wpe needs a directory" >&2; exit 2; }
+            WPE_DIR="$2"
+            shift 2
+            ;;
+        --wpe-lib)
+            [ $# -ge 2 ] || { echo "error: --wpe-lib needs a directory" >&2; exit 2; }
+            WPE_LIB_DIR="$2"
+            shift 2
             ;;
         -h|--help)
             usage
@@ -49,6 +70,18 @@ fail() {
     echo "error: $*" >&2
     exit 1
 }
+
+program="gpumd"
+if [ -n "$WPE_DIR$WPE_LIB_DIR" ]; then
+    program="gpumd-wpe"
+    TESTED_COMMIT="$WPE_TESTED_COMMIT"
+    [ -f "$WPE_DIR/integration/gpumd/wpe_adapter.cu" ] ||
+        fail "--wpe must be a checkout of Wisevolve-Potential-Engine: '$WPE_DIR'"
+    [ -f "$WPE_LIB_DIR/lib/libwisevolve_potential.so" ] ||
+        fail "--wpe-lib must hold lib/libwisevolve_potential.so: '$WPE_LIB_DIR'"
+    WPE_DIR="$(cd "$WPE_DIR" && pwd)"
+    WPE_LIB_DIR="$(cd "$WPE_LIB_DIR" && pwd)"
+fi
 
 command -v make >/dev/null 2>&1 || fail "make is required to build GPUMD"
 if [ -z "$SOURCE_DIR" ] && ! command -v git >/dev/null 2>&1; then
@@ -118,7 +151,20 @@ else
     commit="$TESTED_COMMIT"
 fi
 
-make -C "$src_root/src" clean
+make_arguments=()
+if [ "$program" = "gpumd-wpe" ]; then
+    header="lib/wpe/wisevolve_potential_api.h"
+    # makefile_wpe asks for identical copies of the header. The adapter of WPE
+    # 1.0.0 also uses Potential::N1, which GPUMD removed in December 2026.
+    if ! cmp -s "$src_root/src/$header" "$WPE_DIR/include/wisevolve_potential_api.h" ||
+        { grep -qw N1 "$WPE_DIR/integration/gpumd/wpe_adapter.cuh" &&
+            ! grep -qw N1 "$src_root/src/force/potential.cuh"; }; then
+        fail "GPUMD $commit does not match the WPE release in $WPE_DIR. WPE 1.0.0 needs a GPUMD from 2026-10-14 to 2026-11-19; leave out --source to use the tested commit $WPE_TESTED_COMMIT."
+    fi
+    make_arguments=(-f makefile_wpe "WPE_ROOT=$WPE_DIR" "WPE_SO_ROOT=$WPE_LIB_DIR")
+fi
+
+make -C "$src_root/src" ${make_arguments[@]+"${make_arguments[@]}"} clean
 # Record the toolkit's library directory in the binary: a run started from the
 # TUI, the queue or another shell then finds libcublas without LD_LIBRARY_PATH.
 link_flags=""
@@ -126,9 +172,9 @@ if [ -n "$nvidia_root" ]; then
     link_flags="-Xlinker -rpath -Xlinker $nvidia_root/lib64"
 fi
 jobs="$( (command -v nproc >/dev/null 2>&1 && nproc) || echo 4 )"
-make -C "$src_root/src" gpumd CUDA_ARCH="-arch=$arch" LDFLAGS="$link_flags" -j"$jobs"
+make -C "$src_root/src" ${make_arguments[@]+"${make_arguments[@]}"} "$program" CUDA_ARCH="-arch=$arch" LDFLAGS="$link_flags" -j"$jobs"
 
-built_binary="$src_root/src/gpumd"
+built_binary="$src_root/src/$program"
 [ -f "$built_binary" ] || fail "build finished without producing $built_binary"
 [ -x "$built_binary" ] || fail "$built_binary is not executable"
 
@@ -138,25 +184,25 @@ if command -v ldd >/dev/null 2>&1; then
     if [ -n "$missing" ]; then
         lib_hint="${nvidia_root:+$nvidia_root/lib64}"
         if [ -n "$lib_hint" ]; then
-            fail "built gpumd has missing shared libraries: $(printf '%s' "$missing" | tr '\n' ' '). Add the CUDA toolkit library directory to LD_LIBRARY_PATH: $lib_hint"
+            fail "built $program has missing shared libraries: $(printf '%s' "$missing" | tr '\n' ' '). Add the CUDA toolkit library directory to LD_LIBRARY_PATH: $lib_hint"
         else
-            fail "built gpumd has missing shared libraries: $(printf '%s' "$missing" | tr '\n' ' '). Add the CUDA toolkit lib64 directory to LD_LIBRARY_PATH."
+            fail "built $program has missing shared libraries: $(printf '%s' "$missing" | tr '\n' ' '). Add the CUDA toolkit lib64 directory to LD_LIBRARY_PATH."
         fi
     fi
 fi
 
 install_dir="$REPO_ROOT/.gpumd"
 mkdir -p "$install_dir"
-cp "$built_binary" "$install_dir/gpumd"
-chmod +x "$install_dir/gpumd"
+cp "$built_binary" "$install_dir/$program"
+chmod +x "$install_dir/$program"
 
 if command -v sha256sum >/dev/null 2>&1; then
-    sha256="$(sha256sum "$install_dir/gpumd" | awk '{print $1}')"
+    sha256="$(sha256sum "$install_dir/$program" | awk '{print $1}')"
 else
-    sha256="$(shasum -a 256 "$install_dir/gpumd" | awk '{print $1}')"
+    sha256="$(shasum -a 256 "$install_dir/$program" | awk '{print $1}')"
 fi
 
-cat > "$install_dir/gpumd.json" <<JSON
+cat > "$install_dir/$program.json" <<JSON
 {
   "commit": "$commit",
   "toolkit": "$toolkit_version",
@@ -165,4 +211,4 @@ cat > "$install_dir/gpumd.json" <<JSON
 }
 JSON
 
-echo "[build_gpumd] installed $install_dir/gpumd (commit $commit, $arch, CUDA $toolkit_version)"
+echo "[build_gpumd] installed $install_dir/$program (commit $commit, $arch, CUDA $toolkit_version)"

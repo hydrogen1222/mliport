@@ -18,6 +18,7 @@ import contextlib
 import hashlib
 import json
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -54,6 +55,12 @@ from mliport.gpumd.process import (
     run_gpumd,
 )
 from mliport.gpumd.provenance import build_gpumd_provenance, write_provenance
+from mliport.gpumd.wpe import (
+    library_identity,
+    reported_engine,
+    require_matching_build,
+    require_supported_model,
+)
 from mliport.protocols import ProgressEvent
 from mliport.runners.base import BaseRunner
 
@@ -235,6 +242,7 @@ class NativeGPUMDRunner(BaseRunner):
         gpumd_command: str | Path | list[str] | None = None,
         gpumd_source: str | None = None,
         nep_path: str | Path | None = None,
+        nep_runtime: str = "gpumd",
         task: str | None = None,
         device: str | None = None,
         cuda_visible_devices: str | None = None,
@@ -277,6 +285,7 @@ class NativeGPUMDRunner(BaseRunner):
     ):
         """Initialise the runner; no GPUMD process is launched yet."""
         self.calc_type = _normalise_calc_type(calc_type)
+        self.nep_runtime = nep_runtime
 
         if gpumd_command is None:
             gpumd_command = _engine_value(
@@ -293,8 +302,7 @@ class NativeGPUMDRunner(BaseRunner):
             gpumd_command = engine
         if gpumd_command is None:
             resolved_path, resolved_source = resolve_gpumd_executable(
-                None,
-                repo_root=Path.cwd(),
+                None, runtime=nep_runtime
             )
             self._gpumd_argv = None
             self.gpumd_path = resolved_path
@@ -378,7 +386,7 @@ class NativeGPUMDRunner(BaseRunner):
         self.write_stress = write_stress
         self.write_json = write_json
 
-        extra = {"nep_runtime": "gpumd"}
+        extra = {"nep_runtime": nep_runtime}
         if identity_extra:
             extra.update({str(k): v for k, v in identity_extra.items()})
         self.calculator = NEPGPUMDIdentity(
@@ -438,6 +446,8 @@ class NativeGPUMDRunner(BaseRunner):
         prepared = self._prepare_atoms(atoms)
         self._nep_info = parse_nep_model(self.nep_path)
         validate_elements(prepared, self._nep_info["element_types"])
+        if self.nep_runtime == "wpe":
+            require_supported_model(self.nep_path)
         self.calculator.extra.update(
             {
                 "nep_model_format": self._nep_info["model_format"],
@@ -477,6 +487,7 @@ class NativeGPUMDRunner(BaseRunner):
                 )
             if outcome.returncode != 0:
                 raise RuntimeError(self._process_failure_message(outcome))
+            self._record_potential_engine(outcome)
 
             try:
                 self._result = self._parse_result(prepared)
@@ -580,12 +591,17 @@ class NativeGPUMDRunner(BaseRunner):
         else:
             command = resolve_gpumd_command(self.gpumd_path)
         self._last_command = command
+        require_matching_build(command[0], self.nep_runtime)
         identity = gpumd_identity(command[0], env=self.env)
         self.calculator.gpumd_path = identity.get("real_path", command[0])
         self.calculator.gpumd_version = identity.get("version")
         self.calculator.extra["gpumd_sha256"] = identity.get("sha256")
         self.calculator.extra["gpumd_path_source"] = self._gpumd_path_source
         self.calculator.extra["gpumd_version_error"] = identity.get("version_error")
+        if self.nep_runtime == "wpe":
+            self.calculator.extra["wpe_library"] = library_identity(
+                command[0], env={**os.environ, **(self.env or {})}
+            )
 
         assert self._run_in_text is not None  # noqa: S101 - set by run()
         self._provenance = build_gpumd_provenance(
@@ -620,6 +636,25 @@ class NativeGPUMDRunner(BaseRunner):
             log_fn=self.log,
             env=child_env or None,
         )
+
+    def _record_potential_engine(self, outcome: ProcessOutcome) -> None:
+        """Store the WPE version GPUMD printed; refuse a mislabelled run.
+
+        A wrapper script hides which binary it starts, so the engine that really
+        ran is known only from the output.
+        """
+        text = Path(outcome.stdout_path).read_text(encoding="utf-8", errors="replace")
+        engine = reported_engine(text)
+        if self.nep_runtime == "wpe" and self._provenance is not None:
+            self.calculator.extra["potential_engine"] = engine
+            self._provenance["potential_engine"] = engine
+            write_provenance(self.provenance_path, self._provenance)
+        if (engine is not None) != (self.nep_runtime == "wpe"):
+            used = "WPE" if engine else "GPUMD's own NEP code"
+            raise RuntimeError(
+                f"NEP_RUNTIME={self.nep_runtime} was requested, but {used} computed "
+                f"this run. Raw files are kept in {outcome.cwd}."
+            )
 
     def _process_failure_message(self, outcome: ProcessOutcome) -> str:
         """Build a concise but diagnostic process-failure message."""

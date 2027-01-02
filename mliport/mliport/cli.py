@@ -362,8 +362,9 @@ Examples:
             help=(
                 "NEP execution runtime (required for --model-type nep): 'ase' "
                 "runs Calorine CPUNEP on cpu / GPUNEP on cuda; 'gpumd' runs one "
-                "native gpumd process per job on cuda. mliport never infers or "
-                "falls back between them."
+                "native gpumd process per job on cuda; 'wpe' does the same with "
+                "GPUMD built with the Wisevolve Potential Engine. mliport never "
+                "infers or falls back between them."
             ),
         )
         p.add_argument(
@@ -2118,8 +2119,8 @@ Examples:
         dest="nep_runtime",
         type=str,
         default=None,
-        choices=["ase", "gpumd"],
-        help="NEP runtime for the model probe: ase (default for doctor) or gpumd.",
+        choices=list(NEP_RUNTIMES),
+        help="NEP runtime for the model probe: ase (default for doctor), gpumd or wpe.",
     )
     doctor_parser.add_argument(
         "--accelerator",

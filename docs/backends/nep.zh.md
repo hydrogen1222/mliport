@@ -4,13 +4,14 @@ NEP（神经进化势）是一个**势函数族**，不是一个模型。你需�
 工况训练好的 `nep.txt`；mliport 不训练、不下载、不附带任何 NEP 模型，也无法判断某个
 `nep.txt` 对你的材料是否准确。
 
-与另外四个后端不同，NEP 有**两条执行路径**，必须由你显式选择：
+与其他后端不同，NEP 有**三条执行路径**，必须由你显式选择：
 
 | `NEP_RUNTIME` | 设备 | 实现 | 数值精度 | 一次 GPU 调用 = |
 |---|---|---|---|---|
 | `ase` | `cpu` | `calorine.calculators.CPUNEP` | float64 | 一次进程内求值 |
 | `ase` | `cuda[:N]` | `calorine.calculators.GPUNEP` | float32 | **启动一个 `gpumd` 进程** |
 | `gpumd` | `cuda[:N]` | 原生 `gpumd` 进程 | float32 | 整个算例 |
+| `wpe` | `cuda[:N]` | 原生 `gpumd-wpe` 进程，见 WPE 一节 | float32 | 整个算例 |
 
 mliport 不会推断 runtime、不会从设备反推 runtime，也不会在两者之间自动回退。二者精度、
 开销模型和可执行工作流都不同，静默切换会让两个"看起来配置相同"的结果无法比较。
@@ -82,6 +83,51 @@ V100 上验证过的 `aa63ffdd60dc57c03b5641a9b29eb329514452c9`）。传入 `--s
 版本横幅首行。在 CUDA 上，`doctor --engine nep --model nep.txt` 还会执行一次真实单点计算，使
 模型格式不匹配直接显示出来。
 
+## WPE：原生 GPUMD 的加速引擎
+
+[Wisevolve Potential Engine](https://github.com/Wisevolve/Wisevolve-Potential-Engine)
+（WPE）替换 GPUMD 自带的 NEP 计算部分，编译成一个单独的程序 `gpumd-wpe`。输入、输出和
+支持的任务与 `NEP_RUNTIME=gpumd` 相同。
+
+需要准备两样东西：上面这个仓库的克隆，以及它的
+[Releases 页面](https://github.com/Wisevolve/Wisevolve-Potential-Engine/releases)提供的二进制包。
+二进制包是闭源的，mliport 不会替你下载。两样都放在 mliport 文件夹旁边。不需要自己克隆
+GPUMD，脚本会下载与 WPE 匹配的版本。
+
+WPE 1.0.0 有两种包：**Legacy**（CUDA 12.4，sm_60 至 sm_90）和 **Modern**（CUDA 12.8.1，
+sm_70 至 sm_120）。选不高于你的 CUDA 工具包版本的那个；V100 配 CUDA 12.6 选 Legacy。
+
+```bash
+./scripts/build_gpumd.sh --wpe ../Wisevolve-Potential-Engine --wpe-lib ../wpe.so
+```
+
+`../wpe.so` 是解压后的目录，里面有 `lib/libwisevolve_potential.so`。编译后不要移动它，
+程序运行时从这里加载库。然后设置
+
+```ini
+NEP_RUNTIME = wpe
+```
+
+**WPE 的更新落后于 GPUMD，所以它用单独的 GPUMD 版本。** WPE 1.0.0 只能配 2026-10-14 至
+2026-11-19 之间的 GPUMD：2026-11-19 GPUMD 重新排版了自己那份 WPE 头文件，编译时的逐字节
+比对因此不通过；2026-12-08 GPUMD 又改了力计算接口，WPE 的适配代码无法编译。脚本因此固定用
+`aa63ffdd60dc57c03b5641a9b29eb329514452c9`（2026-11-06）编译 WPE 版，不影响较新的
+`.gpumd/gpumd`。
+
+**模型必须是 `nep4` 或 `nep4_zbl` 文件。** `format_version 1` 的文件（例如现在的 NEP89）
+会被拒绝，并给出导出命令（`nep_model_converter.py --reverse`）。此外三体 `l_max` 必须为 4，
+隐藏层神经元不超过 256。这些都在算例启动前检查。
+
+程序的查找顺序是 `NEP_GPUMD_COMMAND` / `--gpumd-command`、`MLIPORT_GPUMD_WPE_COMMAND`、
+`<仓库>/.gpumd/gpumd-wpe`、`PATH`。mliport 不会退回普通 `gpumd`；`NEP_RUNTIME=gpumd` 也会
+拒绝 WPE 版程序，因此记录里的运行时就是实际计算所用的引擎。WPE 版本和库文件的 SHA-256 写在
+`provenance.json` 里。引用请用
+[arXiv:2610.17366](https://doi.org/10.48550/arXiv.2610.17366)。
+
+已在 Tesla V100 上用 WPE 1.0.0 和 NEP89 验证（50 原子 Li10GeP2S12）：与原生 GPUMD 相比，能量
+相差不超过 2e-8 eV/atom，力相差不超过 1.4e-5 eV/Å。400 原子 NVE 为 586 步/秒，原生为 63 步/秒。
+加载库需要几秒，所以长时间的 MD 收益明显，单点计算没有优势。
+
 ## 模型文件格式
 
 GPUMD 有两种磁盘格式，且版本横幅无法区分：旧版 `nep4…` 文件（已发布的 GPUMD 5.9.1 读取）
@@ -105,7 +151,7 @@ stderr），mliport 会显示检测到的格式以及转换为另一种格式的
 ```ini
 MODEL_TYPE   = NEP
 MODEL_PATH   = /path/to/nep.txt
-NEP_RUNTIME  = gpumd          # ase | gpumd（必填）
+NEP_RUNTIME  = gpumd          # ase | gpumd | wpe（必填）
 NEP_GPUMD_COMMAND = /opt/gpumd/src/gpumd
 DEVICE       = cuda:0
 TASK         = bulk           # 仅 PBC 语义；NEP 没有 task 家族

@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 #: Execution runtimes accepted by ``NEP_RUNTIME``. There is deliberately no
 #: ``auto`` value: the runtime selects a different execution model, so it must
 #: be a user decision (see ``mliport.backend_selection.NEP_RUNTIMES``).
-VALID_NEP_RUNTIMES: tuple[str, ...] = ("ase", "gpumd")
+VALID_NEP_RUNTIMES: tuple[str, ...] = ("ase", "gpumd", "wpe")
 
 #: Package that supplies the ASE-facing NEP calculators.
 _BACKEND_DISTRIBUTION = "calorine"
@@ -250,9 +250,9 @@ class NEPCalculatorWrapper(BaseMLIPCalculator):
                 f"Invalid nep_runtime {nep_runtime!r}. Choose one of: "
                 + ", ".join(VALID_NEP_RUNTIMES)
             )
-        if runtime == "gpumd":
+        if runtime != "ase":
             raise ValueError(
-                "nep_runtime='gpumd' selects the native GPUMD process runner, "
+                f"nep_runtime={runtime!r} selects the native GPUMD process runner, "
                 "which is not an ASE calculator, so NEPCalculatorWrapper cannot "
                 "provide it. Use mliport.gpumd for the native runtime, or "
                 "nep_runtime='ase' for the Calorine ASE calculator."
