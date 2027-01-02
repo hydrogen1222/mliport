@@ -485,7 +485,7 @@ def test_github_precheck_skips_only_the_blocked_engine(monkeypatch, tmp_path, ca
             InstallStep(
                 stage="pip",
                 description="install mace",
-                argv=["uv", "pip", "install", "mace-torch==0.3.16"],
+                argv=["uv", "pip", "install", "mace-torch==0.3.17"],
                 engine="mace",
                 venv_name=".venv-mace",
             ),

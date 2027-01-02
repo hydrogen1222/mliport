@@ -21,9 +21,11 @@ from mliport.install.plan import (
 def test_backend_python_intersection_before_clean_plan():
     with pytest.raises(InstallPlanError, match="fairchem-core==2.25.0"):
         generate_plan(None, ["uma"], python_version="3.10", device="cpu", clean=True)
+    with pytest.raises(InstallPlanError, match="mace-torch==0.3.17"):
+        generate_plan(None, ["mace"], python_version="3.10", device="cpu", clean=True)
     for py in ("3.11", "3.12"):
         assert generate_plan(None, ["uma"], python_version=py, device="cpu").steps
-    for engine in ("mace", "dpa", "grace"):
+    for engine in ("dpa", "grace"):
         assert generate_plan(None, [engine], python_version="3.10", device="cpu").steps
 
 

@@ -32,7 +32,7 @@ The older `MACE-MP-0` family is trained on MPtrj (the Materials Project trajecto
 <!-- BEGIN GENERATED: environment -->
 | Environment | Python | Runtime stack |
 |---|---|---|
-| `.venv-mace` | 3.10, 3.11, 3.12, 3.13 | `mace-torch==0.3.16` (torch 2.8.0) |
+| `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
 
 ```bash
 ./scripts/install_mliport.sh --engines mace --device auto

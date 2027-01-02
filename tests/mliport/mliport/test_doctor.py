@@ -7,7 +7,10 @@ LICENSE file in the root directory of this source tree.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
+
+import pytest
 
 from mliport.doctor import (
     _installed_dependency_conflicts,
@@ -212,8 +215,17 @@ def test_model_probe_requires_explicit_task(monkeypatch, tmp_path):
     assert failures == 1
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
 def test_model_and_structure_probe_is_reported(monkeypatch, tmp_path):
-    _controlled_environment(monkeypatch, **{"mace-torch": "0.3.16"})
+    _controlled_environment(monkeypatch, **{"mace-torch": "0.3.17"})
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
     monkeypatch.setattr(
         "mliport.doctor._runtime_probe",
@@ -267,10 +279,19 @@ def test_model_and_structure_probe_is_reported(monkeypatch, tmp_path):
     assert failures == 0
 
 
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
+@pytest.mark.skipif(
+    sys.version_info < (3, 11), reason="mace-torch 0.3.17 requires Python >=3.11"
+)
 def test_cuda_target_fails_when_framework_cannot_see_gpu(monkeypatch):
     from mliport.gpu_setup import GpuInfo
 
-    _controlled_environment(monkeypatch, **{"mace-torch": "0.3.16", "torch": "2.6.0"})
+    _controlled_environment(monkeypatch, **{"mace-torch": "0.3.17", "torch": "2.6.0"})
     monkeypatch.setattr(
         "mliport.doctor.detect_gpus",
         lambda: [GpuInfo("NVIDIA P104-100", 6, 1, "580.167.08", 8192)],

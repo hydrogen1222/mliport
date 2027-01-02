@@ -436,23 +436,23 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="mace",
         label="MACE",
         distribution="mace-torch",
-        version="0.3.16",
+        version="0.3.17",
         framework="torch",
         upstream_constraint="torch>=1.12",
-        requires_python=SpecifierSet(">=3.9"),
+        requires_python=SpecifierSet(">=3.11"),
         install_extra=("e3nn==0.4.4",),
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.8.0",
                 upstream_supported=False,
-                notes="Experimental. MACE 0.3.16 has torch>=1.12, no upper bound. "
+                notes="Experimental. MACE 0.3.17 has torch>=1.12, no upper bound. "
                 "Maxwell via cu126; upstream does not test this GPU.",
             ),
             "pascal": BackendArchProfile(
                 framework_version="2.8.0",
                 upstream_supported=True,
                 notes="torch 2.8.0+cu126 includes sm60. "
-                "MACE 0.3.16 explicitly fixed torch 2.8 compile issues.",
+                "MACE 0.3.17 keeps the torch 2.8 compile fixes.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.8.0",

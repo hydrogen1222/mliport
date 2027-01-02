@@ -49,7 +49,8 @@ def test_environment_matrix_is_backend_specific():
     assert rows["mace"]["environment"] == ".venv-mace"
     assert rows["dpa"]["environment"] == ".venv-dpa"
     assert rows["grace"]["environment"] == ".venv-grace"
-    for engine in ("mace", "dpa", "grace"):
+    assert rows["mace"]["python"] == "3.11, 3.12, 3.13"
+    for engine in ("dpa", "grace"):
         assert rows[engine]["python"] == "3.10, 3.11, 3.12, 3.13", engine
 
 
@@ -138,10 +139,20 @@ def test_build_plan_fails_closed_for_backend_incompatible_python():
             clean=False,
             verify=False,
         )
+    with pytest.raises(InstallPlanError, match="requires-python"):
+        generate_plan(
+            gpus=None,
+            engines=["mace"],
+            source="auto",
+            python_version="3.10",
+            device="cpu",
+            clean=False,
+            verify=False,
+        )
     # backends that do support 3.10 still plan normally
     plan = generate_plan(
         gpus=None,
-        engines=["mace", "dpa", "grace"],
+        engines=["dpa", "grace"],
         source="auto",
         python_version="3.10",
         device="cpu",

@@ -52,6 +52,17 @@ _DIPOLE_ONLY_MODEL_CLASSES = frozenset(
 #: ``MACECalculator(model_type="PolarMACE")`` and extra charge/density inputs.
 _POLAR_MODEL_CLASSES = frozenset({"PolarMACE"})
 
+#: mace-torch 0.3.17 magnetic model classes (mace/modules/extensions.py).
+#: They require magnetic moments the mliport input contract cannot supply.
+_MAGNETIC_MODEL_CLASSES = frozenset(
+    {
+        "MagneticMACE",
+        "MagneticScaleShiftMACE",
+        "MagneticSCFMACE",
+        "TimeReversalSymmetrizedMACE",
+    }
+)
+
 
 def _is_neural_network_module(model: Any) -> bool:
     """True for a real ``torch.nn.Module`` (never for a mock or a mapping).
@@ -73,12 +84,16 @@ def unsupported_mace_model_reason(model: Any) -> str | None:
     """Why ``model`` cannot serve as an mliport potential-energy model.
 
     The decision is made from the *loaded model object* -- its class name and
-    the attributes mace-torch 0.3.16 sets on it -- never from the file name.
+    the attributes mace-torch 0.3.17 sets on it -- never from the file name.
     Returns ``None`` for an ordinary energy model (``MACE`` /
     ``ScaleShiftMACE``, including the multihead MACE-MH-1).
 
-    Discriminators, from the pinned mace-torch 0.3.16 source:
+    Discriminators, from the pinned mace-torch 0.3.17 source:
 
+    * magnetic models: ``MagneticMACE``, ``MagneticScaleShiftMACE``,
+      ``MagneticSCFMACE`` and ``TimeReversalSymmetrizedMACE``
+      (``mace/modules/extensions.py``) need magnetic moments that mliport
+      does not supply.
     * dipole/polarizability only: ``AtomicDipolesMACE`` / ``AtomicDielectricMACE``
       (``mace/modules/models.py``); they forward ``dipole``/
       ``polarizability``, not ``energy``.
@@ -90,6 +105,12 @@ def unsupported_mace_model_reason(model: Any) -> str | None:
       family reads the total charge and spin from ``atoms.info``.
     """
     name = type(model).__name__
+    if name in _MAGNETIC_MODEL_CLASSES:
+        return (
+            f"{name} is a magnetic MACE model that requires magnetic moments "
+            "mliport does not feed; its energy, force or stress would silently "
+            "describe a different magnetic state. Refusing the checkpoint."
+        )
     if name in _DIPOLE_ONLY_MODEL_CLASSES:
         return (
             f"{name} is a dipole/polarizability model without a potential-energy "
