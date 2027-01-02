@@ -124,8 +124,9 @@ NEP_RUNTIME = wpe
 `provenance.json` 里。引用请用
 [arXiv:2610.17366](https://doi.org/10.48550/arXiv.2610.17366)。
 
-正式使用前请先用同一个结构对比两种运行时：mliport 尚未在 GPU 上完成 WPE 与原生 GPUMD 的
-对照验证。
+已在 Tesla V100 上用 WPE 1.0.0 和 NEP89 验证（50 原子 Li10GeP2S12）：与原生 GPUMD 相比，能量
+相差不超过 2e-8 eV/atom，力相差不超过 1.4e-5 eV/Å。400 原子 NVE 为 586 步/秒，原生为 63 步/秒。
+加载库需要几秒，所以长时间的 MD 收益明显，单点计算没有优势。
 
 ## 模型文件格式
 

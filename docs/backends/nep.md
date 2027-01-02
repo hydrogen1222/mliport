@@ -143,8 +143,10 @@ recorded runtime is the engine that computed the run. The WPE version and the
 SHA-256 of its library are stored in `provenance.json`. Cite
 [arXiv:2610.17366](https://doi.org/10.48550/arXiv.2610.17366).
 
-Compare one structure with both runtimes before production: mliport's own check
-of WPE against native GPUMD on a GPU is still open.
+Checked on a Tesla V100 with WPE 1.0.0 and NEP89, 50-atom Li10GeP2S12: energy
+within 2e-8 eV/atom and forces within 1.4e-5 eV/Å of native GPUMD. A 400-atom NVE
+run took 586 steps/s instead of 63. Loading the library adds a few seconds, so the
+gain shows in long runs, not in single points.
 
 ## Model file formats
 

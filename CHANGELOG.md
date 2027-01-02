@@ -17,6 +17,10 @@
 - **`NEP_RUNTIME=wpe`** runs native GPUMD with the Wisevolve Potential Engine.
   `scripts/build_gpumd.sh --wpe DIR --wpe-lib DIR` builds it from the GPUMD version
   that WPE 1.0.0 fits, beside the normal `gpumd`. You supply the WPE library.
+- **Converged SD optimisations with native GPUMD are no longer reported as
+  `not_converged`.** GPUMD prints the last step without an energy, and mliport read
+  the step before it. Structures and energies of earlier runs are correct; only the
+  status was wrong.
 - **`--source china` measures the mainland mirrors** and uses the fastest one. One
   engine that fails no longer stops the others, and a git repository that cannot
   be reached is reported before anything is installed.
