@@ -32,13 +32,13 @@ if TYPE_CHECKING:
 
 from mliport.install.compatibility import (
     ALL_BACKENDS,
-    BACKENDS,
     CUDA_CHANNELS,
     FRAMEWORK_PYTHON,
     PROJECT_REQUIRES_PYTHON,
     SUPPORTED_PYTHON_VERSIONS,
     BackendSpec,
     architecture_verification,
+    backends_for_venv,
     effective_cuda_channel,
     get_backend_arch_profile,
     lookup_backend,
@@ -470,6 +470,38 @@ def _smoke_test_warning(
     )
 
 
+def _pins_for_backend(
+    backend: BackendSpec,
+    arch_name: str,
+    is_cpu: bool,
+    arch,
+) -> tuple[list[str], object | None, str | None]:
+    """Constraint pins for one backend on the target architecture."""
+    if backend.framework in {"torch", "tensorflow"}:
+        if not is_cpu and arch_name in backend.arch_profiles and arch is not None:
+            bp = backend.arch_profiles[arch_name]
+        else:
+            bp = next(iter(backend.arch_profiles.values()))
+        pins = []
+        framework_pin = f"{backend.framework}=={bp.framework_version}"
+        cuda_tag = None
+        if backend.framework == "torch":
+            if is_cpu:
+                cuda_tag = "cpu"
+            else:
+                assert arch is not None and bp is not None
+                cuda_tag = effective_cuda_channel(backend, arch, bp)
+            framework_pin += f"+{cuda_tag}"
+        pins.append(framework_pin)
+        pins.extend([f"{backend.distribution}=={backend.version}", *bp.extra_packages])
+        pins.extend(pkg for pkg in backend.install_packages()[1:] if "==" in pkg)
+        return pins, bp, cuda_tag
+    bp = next(iter(backend.arch_profiles.values()), None)
+    pins = [f"{backend.distribution}=={backend.version}"]
+    pins.extend(pkg for pkg in backend.install_packages()[1:] if "==" in pkg)
+    return pins, bp, None
+
+
 def generate_plan(
     gpus: Sequence[GpuInfo] | None,
     engines: Sequence[str] = ("uma", "mace", "dpa", "grace", "nep"),
@@ -515,9 +547,16 @@ def generate_plan(
         except ValueError as exc:
             raise InstallPlanError(str(exc)) from exc
     engine_list = normalize_engines(engines)
+    # Every owner of a requested environment (including engines not requested
+    # now) contributes its Python/wheel constraints, because they share the
+    # same venv and the same constraint file.
+    validated: dict[str, BackendSpec] = {}
     for engine in engine_list:
         backend = lookup_backend(engine)
         assert backend is not None
+        for owner in backends_for_venv(backend.venv_name):
+            validated[owner.engine] = owner
+    for backend in validated.values():
         constraints = [
             ("mliport", PROJECT_REQUIRES_PYTHON),
             (backend.requirement, backend.requires_python),
@@ -536,6 +575,21 @@ def generate_plan(
                 raise InstallPlanError(
                     f"Python {py_ver} is incompatible with {origin}: "
                     f"requires-python {constraint}. No environment changes were made."
+                )
+    if clean:
+        for engine in engine_list:
+            backend = lookup_backend(engine)
+            assert backend is not None
+            owners = backends_for_venv(backend.venv_name)
+            others = [owner for owner in owners if owner.engine not in engine_list]
+            if others:
+                names = " ".join(owner.engine for owner in owners)
+                raise InstallPlanError(
+                    f"--clean would delete shared environment {backend.venv_name}, "
+                    f"which also contains {', '.join(o.engine for o in others)} "
+                    f"not listed in --engines. Rebuild all of them with: "
+                    f"./scripts/install_mliport.sh --clean --engines {names} "
+                    f"--device {device} --source {src.name} --python {py_ver}"
                 )
 
     # ---- Resolve device / architecture (fail closed for cuda) ----
@@ -706,52 +760,16 @@ def generate_plan(
         ):
             pypi_pins.append(pin)
 
-    # ---- Build steps per engine ----
+    # Group requested engines by their environment: clean, venv, constraints,
+    # dependency check and inventory are emitted once per environment.
+    groups: dict[str, list[str]] = {}
     for engine in engine_list:
         backend = lookup_backend(engine)
         assert backend is not None
-        engine_start = len(plan.steps)
-        if clean:
-            plan.steps.append(_clean_step(backend))
-        plan.steps.append(_venv_step(backend, py_ver))
+        groups.setdefault(backend.venv_name, []).append(engine)
 
-        if engine == "nep":
-            plan.warnings.append(
-                "NEP: the native runtime needs a separately built `gpumd` "
-                "binary (CUDA toolkit + matching -arch=sm_XX). mliport does not "
-                "build it automatically. Without it only the CPU ASE runtime "
-                "(`NEP_RUNTIME=ase` on cpu) works. After building, set "
-                "NEP_GPUMD_COMMAND for mliport runs and make `gpumd` visible to "
-                "`mliport doctor --engine nep` (on PATH or MLIPORT_GPUMD_COMMAND)."
-            )
-            plan.steps.extend(_nep_steps(backend, src, cpu=is_cpu))
-        elif engine == "grace":
-            if is_cpu:
-                plan.warnings.append(
-                    "TensorPotential 0.6.0 on Linux requires tensorflow[and-cuda] "
-                    "even for CPU execution. This is not a CUDA-free minimal install."
-                )
-            bp = get_backend_arch_profile("grace", arch_name) if not is_cpu else None
-            if is_cpu:
-                # Use any arch profile's framework version (all use TF 2.20).
-                bp = next(iter(BACKENDS["grace"].arch_profiles.values()))
-            else:
-                assert bp is not None, f"No profile for {backend.label} on {arch_name}"
-                if bp.status == "experimental":
-                    warning = (
-                        f"{backend.label} on {arch_name}: EXPERIMENTAL — "
-                        f"upstream does not officially support this GPU. {bp.notes}"
-                    )
-                    if warning not in plan.warnings:
-                        plan.warnings.append(warning)
-                elif bp.status == "needs_smoke_test":
-                    assert oldest is not None
-                    warning = _smoke_test_warning(backend, arch_name, engine, oldest)
-                    if warning not in plan.warnings:
-                        plan.warnings.append(warning)
-            plan.steps.extend(_grace_steps(backend, bp, src, cpu=is_cpu))
-        else:
-            # torch backend (UMA / MACE / DPA)
+    def _configured_bp(engine: str, backend: BackendSpec):
+        if backend.framework == "torch":
             bp = get_backend_arch_profile(engine, arch_name) if not is_cpu else None
             cuda_tag: str | None = None
             if not is_cpu:
@@ -771,70 +789,127 @@ def generate_plan(
                     if warning not in plan.warnings:
                         plan.warnings.append(warning)
             else:
-                # CPU: use the framework version from any arch profile
                 bp = next(iter(backend.arch_profiles.values()))
-            plan.steps.extend(
-                _torch_steps(backend, arch_name, bp, src, cuda_tag, cpu=is_cpu)
-            )
+            return bp, cuda_tag
+        bp = get_backend_arch_profile(engine, arch_name) if not is_cpu else None
+        if is_cpu:
+            bp = next(iter(backend.arch_profiles.values()))
+        else:
+            assert bp is not None, f"No profile for {backend.label} on {arch_name}"
+            if bp.status == "experimental":
+                warning = (
+                    f"{backend.label} on {arch_name}: EXPERIMENTAL — "
+                    f"upstream does not officially support this GPU. {bp.notes}"
+                )
+                if warning not in plan.warnings:
+                    plan.warnings.append(warning)
+            elif bp.status == "needs_smoke_test":
+                assert oldest is not None
+                warning = _smoke_test_warning(backend, arch_name, engine, oldest)
+                if warning not in plan.warnings:
+                    plan.warnings.append(warning)
+        return bp, None
 
-        # One immutable constraint set across every resolver stage. In
-        # particular, installing the backend must not replace the CUDA build
-        # selected by the earlier framework stage.
-        pins = []
-        if backend.framework in {"torch", "tensorflow"}:
-            framework_pin = f"{backend.framework}=={bp.framework_version}"
-            if backend.framework == "torch":
-                framework_pin += "+cpu" if is_cpu else f"+{cuda_tag}"
-            pins.append(framework_pin)
-        pins.extend([f"{backend.distribution}=={backend.version}", *bp.extra_packages])
-        pins.extend(pkg for pkg in backend.install_packages()[1:] if "==" in pkg)
-        for pin in pins:
-            # A source-URL backend is not resolved from a PyPI index, even
-            # though its version is pinned in the constraints file.
-            if (
-                backend.source_url
-                and pin == f"{backend.distribution}=={backend.version}"
-            ):
-                continue
-            _add_pin(pin)
-        constraint_path = f"{backend.venv_name}/mliport-constraints.txt"
-        constraint_text = "\n".join(dict.fromkeys(pins)) + "\n"
-        first_pip = next(
-            i
-            for i, step in enumerate(plan.steps)
-            if step.stage == "pip"
-            and step.argv[step.argv.index("--python") + 1] == _venv_python_path(backend)
+    for venv_name, env_engines in groups.items():
+        primary_engine = env_engines[0]
+        primary = lookup_backend(primary_engine)
+        assert primary is not None
+        owners = backends_for_venv(venv_name) or (primary,)
+        group_start = len(plan.steps)
+        if clean:
+            plan.steps.append(_clean_step(primary))
+        plan.steps.append(_venv_step(primary, py_ver))
+
+        # Union of pins for every owner of this environment (including owners
+        # not being installed now) so adding one later cannot move versions.
+        union_pins: list[str] = []
+        for owner in owners:
+            pins, _bp, _tag = _pins_for_backend(owner, arch_name, is_cpu, arch)
+            union_pins.extend(pins)
+            for pin in pins:
+                if owner.source_url and pin == (
+                    f"{owner.distribution}=={owner.version}"
+                ):
+                    continue
+                _add_pin(pin)
+        union_pins = list(dict.fromkeys(union_pins))
+        label_text = (
+            primary.label
+            if len(env_engines) == 1
+            else " + ".join(lookup_backend(engine).label for engine in env_engines)
         )
-        plan.steps.insert(
-            first_pip,
+        constraint_path = f"{venv_name}/mliport-constraints.txt"
+        constraint_text = "\n".join(union_pins) + "\n"
+
+        candidate_steps: list[tuple[str, InstallStep]] = []
+        for engine in env_engines:
+            backend = lookup_backend(engine)
+            assert backend is not None
+            if backend.engine == "nep":
+                plan.warnings.append(
+                    "NEP: the native runtime needs a separately built `gpumd` "
+                    "binary (CUDA toolkit + matching -arch=sm_XX). mliport does not "
+                    "build it automatically. Without it only the CPU ASE runtime "
+                    "(`NEP_RUNTIME=ase` on cpu) works. After building, set "
+                    "NEP_GPUMD_COMMAND for mliport runs and make `gpumd` visible to "
+                    "`mliport doctor --engine nep` (on PATH or MLIPORT_GPUMD_COMMAND)."
+                )
+                steps = _nep_steps(backend, src, cpu=is_cpu)
+            elif backend.engine == "grace":
+                if is_cpu:
+                    plan.warnings.append(
+                        "TensorPotential 0.6.0 on Linux requires tensorflow[and-cuda] "
+                        "even for CPU execution. This is not a CUDA-free minimal install."
+                    )
+                bp, _ = _configured_bp(engine, backend)
+                steps = _grace_steps(backend, bp, src, cpu=is_cpu)
+            else:
+                bp, cuda_tag = _configured_bp(engine, backend)
+                steps = _torch_steps(backend, arch_name, bp, src, cuda_tag, cpu=is_cpu)
+            for step in steps:
+                candidate_steps.append((engine, step))
+
+        # Identical framework steps (shared torch pin) are emitted once.
+        deduped: list[tuple[str, InstallStep]] = []
+        seen_argv: set[tuple[str, ...]] = set()
+        for engine, step in candidate_steps:
+            key = tuple(step.argv)
+            if key in seen_argv:
+                continue
+            seen_argv.add(key)
+            deduped.append((engine, step))
+
+        plan.steps.append(
             InstallStep(
                 stage="constraints",
-                description=f"Freeze {backend.label} dependency contract",
+                description=f"Freeze {label_text} dependency contract",
                 argv=[
-                    _venv_python_path(backend),
+                    _venv_python_path(primary),
                     "-c",
                     "from pathlib import Path; import sys; "
                     "Path(sys.argv[1]).write_text(sys.argv[2], encoding='utf-8')",
                     constraint_path,
                     constraint_text,
                 ],
-            ),
+            )
         )
-        for step in plan.steps[first_pip + 1 :]:
+        for engine, step in deduped:
             if step.stage == "pip":
                 step.argv.extend(["--constraint", constraint_path])
-        python = _venv_python_path(backend)
+            step.engine = engine
+            plan.steps.append(step)
+        python = _venv_python_path(primary)
         plan.steps.append(
             InstallStep(
                 stage="check",
-                description=f"Check {backend.label} dependency consistency",
+                description=f"Check {label_text} dependency consistency",
                 argv=["uv", "pip", "check", "--python", python],
             )
         )
         plan.steps.append(
             InstallStep(
                 stage="inventory",
-                description=f"Record {backend.label} final inventory",
+                description=f"Record {label_text} final inventory",
                 argv=[
                     python,
                     "-m",
@@ -845,11 +920,21 @@ def generate_plan(
                 ],
             )
         )
-        if verify:
-            plan.steps.append(_verify_step(backend, "cpu" if is_cpu else device))
-        for step in plan.steps[engine_start:]:
-            step.engine = engine
-            step.venv_name = backend.venv_name
+        for engine in env_engines:
+            if verify:
+                backend = lookup_backend(engine)
+                assert backend is not None
+                verify_step = _verify_step(backend, "cpu" if is_cpu else device)
+                verify_step.engine = engine
+                plan.steps.append(verify_step)
+
+        # Environment-level steps belong to the primary engine; package steps
+        # keep the engine that owns them (already set above), verify steps keep
+        # their own engine.
+        for step in plan.steps[group_start:]:
+            step.venv_name = venv_name
+            if not step.engine:
+                step.engine = primary_engine
 
     plan.pypi_pins = pypi_pins
     plan.torch_pins = torch_pins

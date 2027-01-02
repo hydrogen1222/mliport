@@ -354,9 +354,11 @@ def _selected_source_and_fallbacks(
     return profile, detail, fallbacks
 
 
-def _venv_steps(plan: InstallPlan) -> list[tuple[str, BackendSpec]]:
-    """``(venv path, backend)`` for every environment the plan creates."""
-    targets: list[tuple[str, BackendSpec]] = []
+def _venv_steps(
+    plan: InstallPlan,
+) -> list[tuple[str, tuple[BackendSpec, ...]]]:
+    """``(venv path, owning backends)`` for every environment in the plan."""
+    targets: list[tuple[str, tuple[BackendSpec, ...]]] = []
     seen: set[str] = set()
     for step in plan.steps:
         if step.stage != "venv":
@@ -369,9 +371,9 @@ def _venv_steps(plan: InstallPlan) -> list[tuple[str, BackendSpec]]:
         if venv in seen:
             continue
         seen.add(venv)
-        backend = backend_for_venv(venv)
-        if backend is not None:
-            targets.append((venv, backend))
+        owners = backend_for_venv(venv)
+        if owners:
+            targets.append((venv, owners))
     return targets
 
 
@@ -382,7 +384,8 @@ def _check_existing_venvs(plan: InstallPlan, python_version: str) -> int:
     one is incompatible (nothing is executed in that case).
     """
     refused = False
-    for venv, backend in _venv_steps(plan):
+    for venv, owners in _venv_steps(plan):
+        backend = owners[0]
         state = inspect_target_venv(
             Path(venv), backend=backend, python_version=python_version
         )
@@ -390,11 +393,12 @@ def _check_existing_venvs(plan: InstallPlan, python_version: str) -> int:
             print(f"[mliport] ERROR: {incompatible_message(state)}", file=sys.stderr)
             refused = True
         elif state.reusable:
-            print(f"[mliport] {reuse_message(state, backend=backend)}")
+            print(f"[mliport] {reuse_message(state, backend=backend, owners=owners)}")
             # A reused environment is announced as reused, not "Create ...".
+            labels = " + ".join(dict.fromkeys(item.label for item in owners))
             for step in plan.steps:
                 if step.stage == "venv" and step.argv[-1] == venv:
-                    step.description = f"Reuse existing {venv} for {backend.label}"
+                    step.description = f"Reuse existing {venv} for {labels}"
     return 2 if refused else 0
 
 

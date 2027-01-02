@@ -28,6 +28,7 @@ docs all derive their information from this single source of truth.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -347,7 +348,9 @@ class BackendSpec:
                 f"BackendSpec '{self.engine}' needs a non-empty distribution "
                 f"and version"
             )
-        if self.source_url and not re.search(r"@[0-9a-f]{40}$", self.source_url):
+        if self.source_url and not re.search(
+            r"@[0-9a-f]{40}(?:#subdirectory=[^\s]+)?$", self.source_url
+        ):
             raise ValueError("Backend source must pin a full immutable Git commit")
 
     @property
@@ -799,21 +802,97 @@ def framework_versions(backend: BackendSpec) -> tuple[str, ...]:
     )
 
 
-def python_versions_for(engine: str) -> tuple[str, ...]:
-    """Supported Python versions for one backend (registry intersection).
+def backends_for_venv(
+    venv_name: str, backends: Mapping[str, BackendSpec] | None = None
+) -> tuple[BackendSpec, ...]:
+    """Every backend that owns ``venv_name`` (shared environments included)."""
+    registry = ALL_BACKENDS if backends is None else backends
+    return tuple(spec for spec in registry.values() if spec.venv_name == venv_name)
 
-    Combines mliport's own range, the backend's ``requires-python`` and every
-    framework wheel's Python range.  The result is the authoritative list the
-    installer enforces and the docs render.
+
+def environment_mates(
+    backend: BackendSpec, backends: Mapping[str, BackendSpec] | None = None
+) -> tuple[BackendSpec, ...]:
+    """Every backend sharing ``backend``'s virtual environment."""
+    return backends_for_venv(backend.venv_name, backends)
+
+
+def validate_shared_environments(
+    backends: Mapping[str, BackendSpec] | None = None,
+) -> None:
+    """Fail at import when engines sharing an environment disagree.
+
+    Engines that share a ``venv_name`` must agree on framework, framework
+    version and CUDA channel for every architecture profile.  A split is a
+    data change (one ``venv_name`` field); silently forcing incompatible
+    versions together is never allowed.
+    """
+    registry = ALL_BACKENDS if backends is None else backends
+    groups: dict[str, list[tuple[str, BackendSpec]]] = {}
+    for engine, spec in registry.items():
+        groups.setdefault(spec.venv_name, []).append((engine, spec))
+    for venv_name, members in groups.items():
+        if len(members) < 2:
+            continue
+        base_engine, base = members[0]
+        for engine, spec in members[1:]:
+            if spec.framework != base.framework:
+                raise ValueError(
+                    f"shared environment {venv_name}: {engine} uses framework "
+                    f"{spec.framework!r} but {base_engine} uses "
+                    f"{base.framework!r}"
+                )
+        arch_names = set().union(*(set(spec.arch_profiles) for _, spec in members))
+        for arch_name in sorted(arch_names):
+            expected_version: str | None = None
+            expected_channel: str | None = None
+            for engine, spec in members:
+                profile = spec.arch_profiles.get(arch_name)
+                if profile is None:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} has no "
+                        f"{arch_name} profile"
+                    )
+                if expected_version is None:
+                    expected_version = profile.framework_version
+                elif profile.framework_version != expected_version:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} pins "
+                        f"{spec.framework} {profile.framework_version} on "
+                        f"{arch_name}, but {base_engine} pins {expected_version}"
+                    )
+                if spec.framework == "torch":
+                    arch_profile = ARCH_PROFILES[arch_name]
+                    channel = effective_cuda_channel(spec, arch_profile, profile)
+                else:
+                    channel = profile.cuda_channel or ""
+                if expected_channel is None:
+                    expected_channel = channel
+                elif channel != expected_channel:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} selects CUDA "
+                        f"channel {channel!r} on {arch_name}, but {base_engine} "
+                        f"selects {expected_channel!r}"
+                    )
+
+
+def python_versions_for(engine: str) -> tuple[str, ...]:
+    """Supported Python versions for one backend's environment.
+
+    Intersects mliport's own range, every backend sharing the environment's
+    ``requires-python``, and every framework wheel's Python range.  The result
+    is the authoritative list the installer enforces and the docs render.
     """
     backend = lookup_backend(engine)
     if backend is None:
         raise KeyError(engine)
-    constraint = PROJECT_REQUIRES_PYTHON & backend.requires_python
-    for version in framework_versions(backend):
-        key = (backend.framework, version)
-        if key in FRAMEWORK_PYTHON:
-            constraint &= FRAMEWORK_PYTHON[key]
+    constraint = PROJECT_REQUIRES_PYTHON
+    for owner in backends_for_venv(backend.venv_name):
+        constraint &= owner.requires_python
+        for version in framework_versions(owner):
+            key = (owner.framework, version)
+            if key in FRAMEWORK_PYTHON:
+                constraint &= FRAMEWORK_PYTHON[key]
     return tuple(v for v in SUPPORTED_PYTHON_VERSIONS if v in constraint)
 
 
@@ -918,8 +997,15 @@ __all__ = [
     "SUPPORTED_PYTHON_VERSIONS",
     "architecture_verification",
     "backend_environment_rows",
+    "backends_for_venv",
+    "environment_mates",
     "framework_versions",
     "lookup_backend",
     "python_versions_for",
     "runtime_stack_text",
+    "validate_shared_environments",
 ]
+
+
+# Fail at import if two engines sharing a venv disagree on framework pins.
+validate_shared_environments()

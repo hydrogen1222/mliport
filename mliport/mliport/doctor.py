@@ -985,19 +985,22 @@ def run_diagnostics(
 
     # ``dpa`` and ``dpa-legacy`` are two environments for the *same*
     # distribution; seeing deepmd-kit once is not a multi-engine environment.
+    # Engines that intentionally share one environment (environment mates) are
+    # not an isolation warning either.
+    from mliport.install.compatibility import ALL_BACKENDS  # noqa: PLC0415
+
+    installed_engines = [
+        name for name, version in installed_versions.items() if version is not None
+    ]
     installed_labels = list(
-        dict.fromkeys(
-            _ENGINE_SPECS[name]["label"]
-            for name, version in installed_versions.items()
-            if version is not None
-        )
+        dict.fromkeys(_ENGINE_SPECS[name]["label"] for name in installed_engines)
     )
-    installed_distributions = {
-        _ENGINE_SPECS[name]["distribution"]
-        for name, version in installed_versions.items()
-        if version is not None
+    installed_envs = {
+        ALL_BACKENDS[name].venv_name
+        for name in installed_engines
+        if name in ALL_BACKENDS
     }
-    if len(installed_distributions) > 1:
+    if len(installed_envs) > 1:
         checks.append(
             {
                 "name": "Environment isolation",
@@ -1046,6 +1049,13 @@ def run_diagnostics(
         )
 
     torch_ver = _distribution_version("torch")
+    from mliport.install.compatibility import (  # noqa: PLC0415
+        BACKENDS as _COMPAT_BACKENDS,
+        framework_versions as _compat_framework_versions,
+    )
+
+    matrix_fairchem = _COMPAT_BACKENDS["uma"].version
+    matrix_torch = "/".join(_compat_framework_versions(_COMPAT_BACKENDS["uma"]))
     if installed_versions["uma"] is not None and torch_ver is not None:
         fairchem_torch_requirement = None
         try:
@@ -1072,10 +1082,10 @@ def run_diagnostics(
                     "detail": (
                         f"Installed torch {torch_ver} does not satisfy FairChem's "
                         f"declared requirement {fairchem_torch_requirement}. "
-                        "The mliport compatibility matrix selects torch 2.8.x for "
-                        "fairchem-core 2.21.0; a patch-version deviation is a "
-                        "warning, not a failure. Runtime versions are recorded "
-                        "in MD artifacts.json."
+                        "The mliport compatibility matrix selects torch "
+                        f"{matrix_torch} for fairchem-core {matrix_fairchem}; "
+                        "a patch-version deviation is a warning, not a failure. "
+                        "Runtime versions are recorded in MD artifacts.json."
                     ),
                 }
             )
