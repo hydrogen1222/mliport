@@ -120,6 +120,16 @@ class NewTaskScreen(Screen):
                 allow_blank=True,
                 id="wizard-dpa-inference",
             ),
+            Select(
+                [
+                    ("tensorflow (CLI default)", "tensorflow"),
+                    ("kokkos (.npz via grace-runtime)", "kokkos"),
+                ],
+                prompt="GRACE runtime (blank = CLI default 'tensorflow')",
+                value=Select.NULL,
+                allow_blank=True,
+                id="wizard-grace-runtime",
+            ),
             Static("", id="wizard-run-note"),
             Static("", id="wizard-folder-hint"),
             Input(placeholder="Folder to create", id="wizard-folder"),
@@ -279,6 +289,7 @@ class NewTaskScreen(Screen):
             self.query_one("#wizard-head", Input).value = ""
             self.query_one("#wizard-dpa-runtime", Select).value = Select.NULL
             self.query_one("#wizard-dpa-inference", Select).value = Select.NULL
+            self.query_one("#wizard-grace-runtime", Select).value = Select.NULL
         elif event.select.id == "wizard-calc-type":
             self._refresh_run_note()
         if event.select.id in {"wizard-calc-type", "wizard-model-type"}:
@@ -310,6 +321,11 @@ class NewTaskScreen(Screen):
             head = self.query_one("#wizard-head", Input).value.strip() or None
         dpa_runtime = None
         dpa_inference = None
+        grace_runtime = None
+        if model_type == "grace":
+            grace_selector = self.query_one("#wizard-grace-runtime", Select)
+            if grace_selector.value is not Select.NULL:
+                grace_runtime = str(grace_selector.value)
         if model_type == "dpa":
             runtime_selector = self.query_one("#wizard-dpa-runtime", Select)
             if runtime_selector.value is not Select.NULL:
@@ -338,6 +354,7 @@ class NewTaskScreen(Screen):
                 head=head,
                 dpa_runtime=dpa_runtime,
                 dpa_inference=dpa_inference,
+                grace_runtime=grace_runtime,
                 device=device,
             )
         except TaskFolderError as exc:

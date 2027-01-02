@@ -92,6 +92,7 @@ _OPT_FLAGS: dict[str, tuple[str, ...]] = {
     "head": ("--head",),
     "dpa_runtime": ("--dpa-runtime",),
     "dpa_inference": ("--dpa-inference",),
+    "grace_runtime": ("--grace-runtime",),
     "nep_runtime": ("--nep-runtime",),
     "nep_gpumd_command": ("--gpumd-command",),
     "d3": ("--d3", "--no-d3"),

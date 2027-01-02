@@ -375,6 +375,7 @@ def _grace_steps(
             "./mliport[analysis-all]",
             f"tensorflow=={tf_ver}",
             backend.requirement,
+            *backend.install_extra,
         )
     else:
         pkg_argv = _uv_pip(
@@ -384,6 +385,7 @@ def _grace_steps(
             "./mliport[analysis-all]",
             f"tensorflow[and-cuda]=={tf_ver}",
             backend.requirement,
+            *backend.install_extra,
             *extra_pkgs,
         )
     package_source_args = build_package_source_args(profile)

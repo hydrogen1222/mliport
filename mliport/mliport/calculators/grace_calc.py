@@ -21,6 +21,7 @@ shared with another calculation.
 
 from __future__ import annotations
 
+import os
 from itertools import combinations_with_replacement
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -352,16 +353,18 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
         device: str = "cpu",
         task: str = "bulk",
         cpu_threads: int | None = None,
-        gpu_memory_growth: bool = True,
+        gpu_memory_growth: bool | None = None,
         gpu_memory_limit_mb: int | None = None,
-        neighbor_cache: bool = True,
-        neighbor_skin: float = 1.5,
+        neighbor_cache: bool | None = None,
+        neighbor_skin: float | None = None,
+        grace_runtime: str = "tensorflow",
     ):
         """
         Initialize GRACE calculator wrapper.
 
         Args:
-            model_path: Path to an exported GRACE SavedModel directory.
+            model_path: Path to an exported GRACE SavedModel directory
+                (``tensorflow``) or a ``.npz`` model file (``kokkos``).
             device: Device for calculation (``cpu`` or ``cuda``).
             task: PBC hint (``bulk`` or ``molecule``); not consumed by GRACE.
             cpu_threads: TensorFlow intra-op CPU thread count. ``None`` keeps
@@ -383,21 +386,57 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
         self._device = device
         self._task = str(task).strip().lower()
         self._cpu_threads = cpu_threads
-        self._gpu_memory_growth = gpu_memory_growth
+        self._grace_runtime = str(grace_runtime).strip().lower()
+        if self._grace_runtime not in {"tensorflow", "kokkos"}:
+            raise ValueError(
+                f"Invalid GRACE runtime {grace_runtime!r}. "
+                "Choose 'tensorflow' or 'kokkos'."
+            )
         self._gpu_memory_limit_mb = gpu_memory_limit_mb
-        self._neighbor_cache = neighbor_cache
-        self._neighbor_skin = neighbor_skin
+        self._backend_info: dict[str, Any] | None = None
         self._calculator: Calculator | None = None
         self._neighbor_cache_inst: _NeighborListCache | None = None
         self._inference_failed = False
 
         if not self.model_path.exists():
             raise FileNotFoundError(f"Model file not found: {self.model_path}")
-        if not self.model_path.is_dir():
-            raise ValueError(
-                "GRACE model_path must be an exported SavedModel directory, "
-                f"got: {self.model_path}"
+        if self._grace_runtime == "tensorflow":
+            if not self.model_path.is_dir():
+                raise ValueError(
+                    "GRACE_RUNTIME=tensorflow needs an exported SavedModel "
+                    f"directory; got {self.model_path}. GRACE_RUNTIME=kokkos "
+                    "needs a .npz model file."
+                )
+        else:
+            if not (
+                self.model_path.is_file() and self.model_path.suffix.lower() == ".npz"
+            ):
+                raise ValueError(
+                    "GRACE_RUNTIME=kokkos needs a .npz model file; got "
+                    f"{self.model_path}. GRACE_RUNTIME=tensorflow needs a "
+                    "SavedModel directory."
+                )
+        if self._grace_runtime == "kokkos":
+            # TensorFlow-only options are refused rather than silently ignored.
+            for name, value in (
+                ("neighbor_cache", neighbor_cache),
+                ("gpu_memory_growth", gpu_memory_growth),
+                ("gpu_memory_limit_mb", gpu_memory_limit_mb),
+            ):
+                if value is not None:
+                    raise ValueError(
+                        f"GRACE option {name} is TensorFlow-only and is refused "
+                        "with GRACE_RUNTIME=kokkos."
+                    )
+            self._neighbor_cache = False
+            self._gpu_memory_growth = False
+            self._neighbor_skin = 0.5 if neighbor_skin is None else neighbor_skin
+        else:
+            self._neighbor_cache = True if neighbor_cache is None else neighbor_cache
+            self._gpu_memory_growth = (
+                True if gpu_memory_growth is None else gpu_memory_growth
             )
+            self._neighbor_skin = 1.5 if neighbor_skin is None else neighbor_skin
         if self._task not in {"bulk", "molecule"}:
             raise ValueError("GRACE task must be 'bulk' or 'molecule'.")
         dev = str(device).lower()
@@ -413,14 +452,14 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
             or cpu_threads < 1
         ):
             raise ValueError("GRACE cpu_threads must be a positive integer.")
-        if not isinstance(gpu_memory_growth, bool):
+        if not isinstance(self._gpu_memory_growth, bool):
             raise ValueError("GRACE gpu_memory_growth must be a boolean.")
-        if not isinstance(neighbor_cache, bool):
+        if not isinstance(self._neighbor_cache, bool):
             raise ValueError("GRACE neighbor_cache must be a boolean.")
         if (
-            isinstance(neighbor_skin, bool)
-            or not isinstance(neighbor_skin, (int, float))
-            or neighbor_skin <= 0
+            isinstance(self._neighbor_skin, bool)
+            or not isinstance(self._neighbor_skin, (int, float))
+            or self._neighbor_skin <= 0
         ):
             raise ValueError("GRACE neighbor_skin must be a positive length (Å).")
         if gpu_memory_limit_mb is not None and (
@@ -443,6 +482,8 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
             )
         if self._calculator is None:
             self._apply_device_env()
+            if self._grace_runtime == "kokkos":
+                return self._get_kokkos_calculator()
             try:
                 from tensorpotential.calculator import TPCalculator  # noqa: PLC0415
             except ImportError as e:  # pragma: no cover
@@ -522,6 +563,56 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
                 )  # type: ignore[method-assign]
             self._calculator = candidate
         return self._calculator
+
+    def _get_kokkos_calculator(self) -> Calculator:
+        """Build the grace-runtime calculator without importing TensorFlow."""
+        os.environ["GRACE_RUNTIME_STRICT"] = "1"
+        try:
+            from grace_runtime import GRACERuntimeCalculator  # noqa: PLC0415
+        except ImportError as exc:  # pragma: no cover
+            raise ImportError(
+                "GRACE_RUNTIME=kokkos requires the 'grace-runtime' package "
+                "(and 'grace-runtime-cuda12[cublas]' on a GPU host). Install "
+                "with: ./scripts/install_mliport.sh --engines grace"
+            ) from exc
+        dev = str(self._device).strip().lower()
+        explicit_device = "cpu" if dev == "cpu" else ("cuda" if dev == "gpu" else dev)
+        candidate = GRACERuntimeCalculator(
+            model=str(self.model_path),
+            skin=float(self._neighbor_skin),
+            num_threads=self._cpu_threads,
+            device=explicit_device,
+        )
+        info = dict(getattr(candidate, "backend_info", {}) or {})
+        fallback = info.get("fallback")
+        if fallback not in (None, ""):
+            raise RuntimeError(
+                "GRACE_RUNTIME=kokkos refused a runtime fallback "
+                f"({fallback!r}) on device {self._device!r}: GRACE_RUNTIME_STRICT=1 "
+                "forbids CPU and PTX fallback."
+            )
+        if explicit_device != "cpu" and info.get("native") is False:
+            raise RuntimeError(
+                "GRACE_RUNTIME=kokkos requires native GPU kernels; "
+                f"backend_info={info!r} reports no native kernel on "
+                f"{self._device!r}."
+            )
+        self._backend_info = info
+        self._guard_inference(candidate)
+        self._calculator = candidate
+        return candidate
+
+    @staticmethod
+    def _kokkos_framework_versions() -> dict[str, str]:
+        from importlib.metadata import PackageNotFoundError, version  # noqa: PLC0415
+
+        versions: dict[str, str] = {}
+        for name in ("grace-runtime", "grace-runtime-cuda12"):
+            try:
+                versions[name] = version(name)
+            except PackageNotFoundError:
+                continue
+        return versions
 
     def _guard_inference(self, candidate) -> None:
         """Invalidate failed inference state, including a failing first call."""
@@ -635,6 +726,46 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
         when TensorFlow placement cannot be read). The legacy ``device`` key is
         kept (== requested) for backward-compatible output writers (plan 7.5).
         """
+        if self._grace_runtime == "kokkos":
+            self.get_calculator()
+            info = dict(self._backend_info or {})
+            platform = str(info.get("platform") or "cpu")
+            actual_type = (
+                "cuda"
+                if platform in {"cuda", "rocm"} or str(self._device).lower() != "cpu"
+                else "cpu"
+            )
+            versions = self._kokkos_framework_versions()
+            backend = getattr(self._calculator, "backend", None)
+            return {
+                "actual_device_type": actual_type,
+                "actual_device_logical_index": 0 if actual_type == "cuda" else None,
+                "actual_device_uuid": None,
+                "model_precision": ["float32"],
+                "precision_policy": (
+                    "fp32 network arithmetic with fp64 geometry and sums"
+                ),
+                "framework_versions": versions,
+                "backend_version": versions.get("grace-runtime"),
+                "model_type": "grace",
+                "grace_runtime": "kokkos",
+                "grace_backend_info": info,
+                "model_path": str(self.model_path),
+                "requested_device": self._device,
+                "actual_device": str(backend or info.get("device") or self._device),
+                "device": self._device,
+                "task": self._task,
+                "cpu_threads": self._cpu_threads,
+                "gpu_memory_growth": False,
+                "gpu_memory_limit_mb": None,
+                "neighbor_cache_requested": False,
+                "neighbor_cache_status": "not_applicable",
+                "neighbor_skin_angstrom": self._neighbor_skin,
+                "uq_enabled": False,
+                "implemented_properties": self.implemented_properties,
+                "has_stress": self.has_stress,
+            }
+
         from mliport.devices import tensorflow_output_identity
 
         self.get_calculator()
@@ -649,6 +780,7 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
                 self._checkpoint_precision() or identity.get("model_precision")
             ),
             "model_type": "grace",
+            "grace_runtime": "tensorflow",
             "model_path": str(self.model_path),
             "requested_device": self._device,
             "actual_device": self._actual_device(),

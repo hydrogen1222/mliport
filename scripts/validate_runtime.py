@@ -100,6 +100,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["eager", "frozen"],
         help="DPA inference path: 'eager' (default) or 'frozen'",
     )
+    parser.add_argument(
+        "--grace-runtime",
+        dest="grace_runtime",
+        choices=["tensorflow", "kokkos"],
+        help="GRACE runtime: 'tensorflow' (default) or 'kokkos'",
+    )
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument(
         "--full", action="store_true", help="Also run 10 MD steps and a five-image NEB"
@@ -299,6 +305,7 @@ def main(argv: list[str] | None = None) -> None:
             "neighbor_cache": not args.no_cache,
             # A GPU memory cap is refused on a CPU device by the GRACE adapter.
             "gpu_memory_limit_mb": 6144 if device_type(args.device) == "cuda" else None,
+            **({"grace_runtime": args.grace_runtime} if args.grace_runtime else {}),
         },
     }[args.backend]
     framework = "tensorflow" if args.backend == "grace" else "torch"

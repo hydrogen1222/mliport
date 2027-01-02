@@ -380,6 +380,18 @@ _SPECS: list[OptionSpec] = [
             "rebuild less often but filter longer lists."
         ),
     ),
+    OptionSpec(
+        "grace_runtime",
+        str,
+        frozenset({"calculator.grace"}),
+        aliases={"GRACE_RUNTIME"},
+        choices=("tensorflow", "kokkos"),
+        description=(
+            "GRACE runtime: 'tensorflow' loads a SavedModel directory "
+            "(default); 'kokkos' loads a .npz model through grace-runtime "
+            "without importing TensorFlow. No automatic fallback."
+        ),
+    ),
     # --- DFT-D3 dispersion correction (every backend) ---
     OptionSpec(
         "d3",
@@ -1404,6 +1416,7 @@ _TEMPLATE_GROUPS: dict[str, tuple[str, ...]] = {
         "activation_checkpointing",
         "dpa_runtime",
         "dpa_inference",
+        "grace_runtime",
         "nep_runtime",
         "nep_gpumd_command",
         "charge",

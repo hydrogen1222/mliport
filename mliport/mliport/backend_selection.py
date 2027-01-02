@@ -52,6 +52,7 @@ CALCULATOR_OPTION_KEYS: dict[str, frozenset[str]] = {
             "gpu_memory_limit_mb",
             "neighbor_cache",
             "neighbor_skin",
+            "grace_runtime",
         }
     )
     | DISPERSION_OPTION_KEYS,

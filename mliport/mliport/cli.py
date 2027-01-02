@@ -320,6 +320,18 @@ Examples:
             ),
         )
         p.add_argument(
+            "--grace-runtime",
+            dest="grace_runtime",
+            type=str,
+            default=None,
+            choices=["tensorflow", "kokkos"],
+            help=(
+                "GRACE runtime: 'tensorflow' loads a SavedModel directory "
+                "(default) or 'kokkos' loads a .npz model through "
+                "grace-runtime without TensorFlow."
+            ),
+        )
+        p.add_argument(
             "--nep-runtime",
             dest="nep_runtime",
             type=str,
@@ -2046,6 +2058,14 @@ Examples:
         help="DPA inference path for the model probe: eager (default) or frozen.",
     )
     doctor_parser.add_argument(
+        "--grace-runtime",
+        dest="grace_runtime",
+        type=str,
+        default=None,
+        choices=["tensorflow", "kokkos"],
+        help="GRACE runtime for the model probe: tensorflow (default) or kokkos.",
+    )
+    doctor_parser.add_argument(
         "--dtype",
         dest="default_dtype",
         choices=["float32", "float64"],
@@ -2221,6 +2241,7 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
         "head",
         "dpa_runtime",
         "dpa_inference",
+        "grace_runtime",
         "nep_runtime",
         "nep_gpumd_command",
         "d3",
@@ -3682,6 +3703,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         default_dtype=args.default_dtype,
         dpa_runtime=getattr(args, "dpa_runtime", None),
         dpa_inference=getattr(args, "dpa_inference", None),
+        grace_runtime=getattr(args, "grace_runtime", None),
     )
     if getattr(args, "json", False):
         payload = {

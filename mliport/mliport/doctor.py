@@ -410,6 +410,7 @@ def _model_probe(
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
+    grace_runtime: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -422,6 +423,7 @@ def _model_probe(
         "probe_engine": probe_engine,
         "dpa_runtime": runtime,
         "dpa_inference": dpa_inference,
+        "grace_runtime": grace_runtime,
         "device": probe_device,
         "model_path": str(model_path.resolve()),
         "task": task,
@@ -453,6 +455,8 @@ try:
         options["dpa_runtime"] = request["dpa_runtime"]
     if request["probe_engine"] == "dpa" and request.get("dpa_inference"):
         options["dpa_inference"] = request["dpa_inference"]
+    if request["probe_engine"] == "grace" and request.get("grace_runtime"):
+        options["grace_runtime"] = request["grace_runtime"]
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -753,6 +757,7 @@ def run_diagnostics(
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
+    grace_runtime: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -1365,13 +1370,21 @@ def run_diagnostics(
             }
         )
     else:
-        wrong_kind = (target_engine == "grace" and not mp.is_dir()) or (
+        grace_kokkos = target_engine == "grace" and grace_runtime == "kokkos"
+        grace_tensorflow = target_engine == "grace" and not grace_kokkos
+        grace_wrong = (grace_tensorflow and not mp.is_dir()) or (
+            grace_kokkos and not (mp.is_file() and mp.suffix.lower() == ".npz")
+        )
+        wrong_kind = (target_engine == "grace" and grace_wrong) or (
             target_engine in {"uma", "mace", "dpa"} and not mp.is_file()
         )
         if wrong_kind:
-            expected = (
-                "SavedModel directory" if target_engine == "grace" else "model file"
-            )
+            if grace_kokkos:
+                expected = ".npz model file (GRACE_RUNTIME=kokkos; tensorflow needs a SavedModel directory)"
+            elif grace_tensorflow:
+                expected = "SavedModel directory (GRACE_RUNTIME=tensorflow; kokkos needs a .npz model file)"
+            else:
+                expected = "model file"
             checks.append(
                 {
                     "name": "Model file",
@@ -1460,11 +1473,14 @@ def run_diagnostics(
                 default_dtype=default_dtype,
                 dpa_runtime=dpa_runtime,
                 dpa_inference=dpa_inference,
+                grace_runtime=grace_runtime,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]
                 if probe.get("dpa_runtime"):
                     details.append(f"dpa_runtime={probe['dpa_runtime']}")
+                if probe.get("grace_runtime"):
+                    details.append(f"grace_runtime={probe['grace_runtime']}")
                 if probe.get("deepmd_version"):
                     details.append(f"deepmd-kit={probe['deepmd_version']}")
                 if probe.get("active_head") is not None:

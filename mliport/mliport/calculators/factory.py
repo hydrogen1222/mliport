@@ -212,15 +212,23 @@ class CalculatorFactory:
                 GRACECalculatorWrapper,  # noqa: PLC0415
             )
 
+            grace_kwargs = {
+                key: kwargs[key]
+                for key in (
+                    "cpu_threads",
+                    "gpu_memory_growth",
+                    "gpu_memory_limit_mb",
+                    "neighbor_cache",
+                    "neighbor_skin",
+                    "grace_runtime",
+                )
+                if key in kwargs
+            }
             base = GRACECalculatorWrapper(
                 model_path=model_path,
                 device=device,
                 task=normalized_task,
-                cpu_threads=kwargs.get("cpu_threads"),
-                gpu_memory_growth=kwargs.get("gpu_memory_growth", True),
-                gpu_memory_limit_mb=kwargs.get("gpu_memory_limit_mb"),
-                neighbor_cache=kwargs.get("neighbor_cache", True),
-                neighbor_skin=kwargs.get("neighbor_skin", 1.5),
+                **grace_kwargs,
             )
         elif m_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415

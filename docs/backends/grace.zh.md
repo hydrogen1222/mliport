@@ -65,7 +65,7 @@ GRACE 有两个变体：
   --model /path/to/saved_model --model-type grace
 ```
 
-`--model` 路径必须指向 SavedModel **目录**（即包含 `saved_model.pb` 的那个目录），而不是单个文件。官方导出的 SavedModel 从上游 AMS-ICAMS-RUB 发布渠道获取。
+默认 `GRACE_RUNTIME = tensorflow` 时，`--model` 路径必须指向 SavedModel **目录**（即包含 `saved_model.pb` 的那个目录），而不是单个文件。使用 `GRACE_RUNTIME = kokkos` / `--grace-runtime kokkos` 时，`--model` 指向 `.npz` 模型文件，通过 `grace-runtime` 运行且不导入 TensorFlow。目录/文件类型不匹配会报错并同时说明两种格式。早期没有尺寸后缀的 `GRACE-2L-OMAT-kokkos.npz` 和 `GRACE-2L-OAM-kokkos.npz` 使用文件格式 3，需要比 0.1.4 更新的 grace-runtime，目前尚未支持。官方导出的 SavedModel 从上游 AMS-ICAMS-RUB 发布渠道获取。
 
 ### INCAR 文件
 
@@ -105,6 +105,15 @@ results = run_single_point(
 
 - **近邻列表缓存。** 默认启用 Verlet 风格的近邻缓存（`--neighbor-cache`、`--neighbor-skin`，默认 skin 为 1.5 Å）。只有当某个原子移动超过 skin 距离的一半时才重建近邻表。这通过避免每步都做完整的近邻搜索来加速 MD 和优化。
 
+- **Kokkos 运行时。** `GRACE_RUNTIME = kokkos`（`--grace-runtime kokkos`）使用
+  `grace-runtime` 的 `GRACERuntimeCalculator`，不会导入 TensorFlow；它需要 `.npz`
+  文件，而 TensorFlow 需要 SavedModel 目录。它使用显式设备并设置
+  `GRACE_RUNTIME_STRICT=1`，因此不会回退到 CPU 或 PTX，且每进程只使用一张 GPU。
+  `CPU_THREADS` 映射为 `num_threads`，`NEIGHBOR_SKIN` 映射为 `skin`（未设置时上游
+  默认 0.5 Å）。`NEIGHBOR_CACHE`、`GPU_MEMORY_GROWTH` 和 `GPU_MEMORY_LIMIT_MB`
+  仅适用于 TensorFlow，在此会被拒绝。网络运算为 fp32，几何与求和为 fp64；`X` 与
+  `X-fp64` 共用同一个 `.npz`，因此 fp64 GRACE 模型仍属于 TensorFlow 功能。框架
+  来源记录为 `grace-runtime` 与 `grace-runtime-cuda12`，而不是 TensorFlow。
 - **精度**由模型构建版本决定。固定的 profile 包含上游默认版本和 fp64 版本，你可以根据精度需求选择。
 
 - **应力**取决于检查点——并非所有导出版本都包含应力预测。

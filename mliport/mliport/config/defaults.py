@@ -183,6 +183,7 @@ BUILTIN_DEFAULTS: dict[str, dict[str, Any]] = {
         "dpa_inference": "eager",
     },
     "calculator.grace": {
+        "grace_runtime": "tensorflow",
         # TensorFlow otherwise commonly reserves nearly all visible VRAM.
         "gpu_memory_growth": True,
         # Verlet-style neighbor-list cache.  The periodic-image multiset is
@@ -283,6 +284,7 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
         lines.append("# DPA_INFERENCE = eager  # eager | frozen (DPA4/DPA4C/DPA-4.5)")
     elif normalized == "grace":
         lines.append("TASK = bulk")
+        lines.append("GRACE_RUNTIME = tensorflow  # tensorflow | kokkos")
         lines.append("# Optional GRACE fields:")
         lines.append("# NEIGHBOR_CACHE = true")
         lines.append("# NEIGHBOR_SKIN = 1.5")

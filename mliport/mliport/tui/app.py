@@ -197,6 +197,7 @@ class MliportApp(App):
             # never selects a runtime on the user's behalf.
             "dpa_runtime": None,
             "dpa_inference": None,
+            "grace_runtime": None,
             "output_dir": "./results",
             "job_name": None,
             # OPT options

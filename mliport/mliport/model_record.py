@@ -49,6 +49,8 @@ def framework_distributions(model_type: str, model_path: str | Path) -> tuple[st
             ("tensorflow",) if Path(model_path).suffix.lower() == ".pb" else ("torch",)
         )
     if model_type == "grace":
+        if Path(model_path).suffix.lower() == ".npz":
+            return ("grace-runtime", "grace-runtime-cuda12")
         return ("tensorflow",)
     if model_type == "nep":
         # Both NEP runtimes need ASE for the structure/trajectory contract, and
@@ -184,6 +186,7 @@ def build_model_record(
         # part of the model identity (they carry different deepmd-kit versions).
         "dpa_runtime": info.get("dpa_runtime"),
         "dpa_inference": info.get("dpa_inference"),
+        "grace_runtime": info.get("grace_runtime"),
         "checkpoint_tensors_verified": info.get("checkpoint_tensors_verified"),
         "inference_preset": info.get("inference_preset"),
         "nitro_enabled": info.get("nitro_enabled"),

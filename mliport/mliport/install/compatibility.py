@@ -623,6 +623,7 @@ BACKENDS: dict[str, BackendSpec] = {
         framework="tensorflow",
         upstream_constraint="tensorflow<=2.20",
         requires_python=SpecifierSet(">=3.9"),
+        install_extra=("grace-runtime==0.1.4",),
         arch_profiles={
             # All GPU archs use TF 2.20.0 because tensorpotential 0.6.0
             # pins tensorflow<=2.20.  The only difference is Maxwell:
@@ -639,49 +640,70 @@ BACKENDS: dict[str, BackendSpec] = {
             "pascal": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "Official wheel includes sm_60 target.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="Architecture profile: V100 (sm_70). "
                 "TF 2.20.0 + CUDA 12.5 + cuDNN 9.3.",
             ),
             "turing": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "sm75 via sm70 SASS forward-compat.",
             ),
             "ampere": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "sm86 via sm80 SASS forward-compat.",
             ),
             "ada": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="Architecture profile: RTX 4090. TF 2.20.0 + CUDA 12.5 + "
                 "cuDNN 9.3; sm89 explicitly compiled.",
             ),
             "hopper": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=False,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "compute_90 via PTX JIT (experimental).",
             ),
             "blackwell": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=False,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "Blackwell not in TF 2.20 build target; PTX JIT may work.",
             ),

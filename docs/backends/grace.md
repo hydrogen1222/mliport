@@ -65,7 +65,15 @@ After installation, verify with:
   --model /path/to/saved_model --model-type grace
 ```
 
-The `--model` path must point to the SavedModel **directory** (the one containing `saved_model.pb`), not a single file. Official exported SavedModels come from the upstream AMS-ICAMS-RUB release channels.
+With the default `GRACE_RUNTIME = tensorflow`, `--model` points to the SavedModel
+**directory** (the one containing `saved_model.pb`), not a single file. With
+`GRACE_RUNTIME = kokkos` / `--grace-runtime kokkos`, `--model` points to a
+`.npz` model file and runs through `grace-runtime` without importing
+TensorFlow. A directory/file mismatch is an error naming both formats. The
+early `GRACE-2L-OMAT-kokkos.npz` and `GRACE-2L-OAM-kokkos.npz` models (no size
+suffix) use file format 3, which needs a grace-runtime newer than 0.1.4; they
+are not supported yet. Official exported SavedModels come from the upstream
+AMS-ICAMS-RUB release channels.
 
 ### INCAR file
 
@@ -105,6 +113,17 @@ results = run_single_point(
 
 - **Neighbor list cache.** A Verlet-style neighbor cache is on by default (`--neighbor-cache`, `--neighbor-skin`, default skin 1.5 Å). The neighbor table is rebuilt only when an atom moves more than half the skin distance. This speeds up MD and optimization by avoiding a full neighbor search at every step.
 
+- **Kokkos runtime.** `GRACE_RUNTIME = kokkos` (`--grace-runtime kokkos`) uses
+  `GRACERuntimeCalculator` from `grace-runtime` and never imports TensorFlow. It
+  needs a `.npz` file; TensorFlow needs a SavedModel directory. It runs with an
+  explicit device and `GRACE_RUNTIME_STRICT=1`, so there is no CPU or PTX
+  fallback, and one GPU per process. `CPU_THREADS` maps to `num_threads` and
+  `NEIGHBOR_SKIN` to `skin` (upstream default 0.5 Å when unset).
+  `NEIGHBOR_CACHE`, `GPU_MEMORY_GROWTH` and `GPU_MEMORY_LIMIT_MB` are
+  TensorFlow-only and are refused here. Network arithmetic is fp32 with fp64
+  geometry and sums; `X` and `X-fp64` share one `.npz`, so fp64 GRACE models
+  remain a TensorFlow feature. Framework provenance is `grace-runtime` and
+  `grace-runtime-cuda12`, not TensorFlow.
 - **Precision** follows the model build. The pinned profiles include both the upstream default build and an fp64 build, so you can choose based on your accuracy needs.
 
 - **Stress** depends on the checkpoint — not all exported builds include stress predictions.

@@ -228,6 +228,22 @@ class ConfigScreen(Screen):
                     id="dpa-inference-select",
                 )
 
+                grace_runtime = self.app.get_config("grace_runtime")
+                yield Label(
+                    "GRACE Runtime (blank = CLI default 'tensorflow'):",
+                    id="grace-runtime-label",
+                )
+                yield Select(
+                    options=[
+                        ("tensorflow (SavedModel directory)", "tensorflow"),
+                        ("kokkos (.npz via grace-runtime)", "kokkos"),
+                    ],
+                    prompt="Use the CLI default (tensorflow)",
+                    value=grace_runtime or Select.NULL,
+                    allow_blank=True,
+                    id="grace-runtime-select",
+                )
+
                 yield Label(
                     "NEP Runtime (required for NEP; never inferred):",
                     id="nep-runtime-label",
@@ -1538,6 +1554,14 @@ class ConfigScreen(Screen):
             self.app.update_config("dpa_inference", inference)
         else:
             self.app.update_config("dpa_inference", None)
+        if model_type == "grace":
+            grace_select = self.query_one("#grace-runtime-select", Select)
+            grace_runtime = (
+                None if grace_select.value is Select.NULL else str(grace_select.value)
+            )
+            self.app.update_config("grace_runtime", grace_runtime)
+        else:
+            self.app.update_config("grace_runtime", None)
         if model_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
                 normalize_device_for_nep,

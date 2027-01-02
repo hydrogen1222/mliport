@@ -584,6 +584,45 @@ def resolve_config(
             if inference_source is not None
             else "built-in defaults",
         )
+    if model_type == "grace":
+        grace_runtime_source = sources.get("grace_runtime")
+        grace_runtime = (
+            str(
+                grace_runtime_source.value
+                if grace_runtime_source is not None
+                else "tensorflow"
+            )
+            .strip()
+            .lower()
+        )
+        if grace_runtime not in {"tensorflow", "kokkos"}:
+            raise ValueError(
+                f"GRACE_RUNTIME={grace_runtime!r} is invalid; choose "
+                "'tensorflow' or 'kokkos'. mliport never falls back."
+            )
+        sources["grace_runtime"] = ResolvedValue(
+            grace_runtime,
+            grace_runtime_source.source
+            if grace_runtime_source is not None
+            else "built-in defaults",
+        )
+        if grace_runtime == "kokkos":
+            for key in (
+                "neighbor_cache",
+                "gpu_memory_growth",
+                "gpu_memory_limit_mb",
+            ):
+                rv = sources.get(key)
+                if rv is not None and not rv.source.startswith("built-in defaults"):
+                    raise ValueError(
+                        f"{key} is TensorFlow-only and is refused with "
+                        "GRACE_RUNTIME=kokkos."
+                    )
+                sources.pop(key, None)
+            skin_rv = sources.get("neighbor_skin")
+            if skin_rv is not None and skin_rv.source.startswith("built-in defaults"):
+                # grace-runtime's own default skin is 0.5 A when unset.
+                sources.pop("neighbor_skin", None)
     settings_path = str(settings.path) if settings and settings.path else None
 
     # ---- Split calculator vs run options. ----
