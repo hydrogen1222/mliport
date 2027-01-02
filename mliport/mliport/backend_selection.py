@@ -24,6 +24,7 @@ SUPPORTED_BACKENDS: tuple[str, ...] = (
     "grace",
     "uma",
     "sevennet",
+    "hyff",
     "nep",
 )
 
@@ -53,6 +54,7 @@ CALCULATOR_OPTION_KEYS: dict[str, frozenset[str]] = {
     # Like NEP's runtime it is an explicit user decision, never inferred.
     "dpa": frozenset({"head", "dpa_runtime", "dpa_inference"}) | DISPERSION_OPTION_KEYS,
     "sevennet": frozenset({"head"}) | DISPERSION_OPTION_KEYS,
+    "hyff": frozenset({"hyff_engine"}) | DISPERSION_OPTION_KEYS,
     "grace": frozenset(
         {
             "cpu_threads",
@@ -81,11 +83,11 @@ ALL_CALCULATOR_OPTION_KEYS: frozenset[str] = frozenset().union(
 SHARED_OPTION_KEYS: frozenset[str] = frozenset({"torch_num_threads"})
 
 #: Backends whose CPU intra-op threads are PyTorch threads.
-TORCH_BACKENDS: frozenset[str] = frozenset({"uma", "mace", "dpa", "sevennet"})
+TORCH_BACKENDS: frozenset[str] = frozenset({"uma", "mace", "dpa", "sevennet", "hyff"})
 
 #: Backends whose ASE adapters cannot choose a GPU inside an existing process;
 #: they need CUDA_VISIBLE_DEVICES isolation before the framework is imported.
-PROCESS_ISOLATED_BACKENDS: frozenset[str] = frozenset({"dpa", "grace"})
+PROCESS_ISOLATED_BACKENDS: frozenset[str] = frozenset({"dpa", "grace", "hyff"})
 
 NO_BACKEND_SELECTED_MESSAGE = """No MLIP backend was selected.
 
@@ -95,6 +97,7 @@ Choose one of:
   --model-type grace
   --model-type uma
   --model-type sevennet
+  --model-type hyff
   --model-type nep   (also needs --nep-runtime ase|gpumd)
 
 or use a configured model alias/profile."""

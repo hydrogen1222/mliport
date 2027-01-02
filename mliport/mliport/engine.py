@@ -199,9 +199,29 @@ class CalculationEngine:
             and str(self._effective_run_options().get("ensemble", "NVT")).upper()
             == "NPT"
             and canonical_model_type(self.config.model_type)
-            not in {"uma", "mace", "grace", "dpa", "sevennet"}
+            not in {"uma", "mace", "grace", "dpa", "sevennet", "hyff"}
         ):
-            raise ValueError("NPT supports UMA/MACE/GRACE/DPA ASE runtimes only")
+            raise ValueError(
+                "NPT supports UMA/MACE/GRACE/DPA/SevenNet/HyFF ASE runtimes only"
+            )
+        if canonical_model_type(self.config.model_type) == "hyff":
+            hyff_engine = str(
+                self._effective_calculator_options().get("hyff_engine", "eager")
+            ).lower()
+            if hyff_engine == "fast":
+                run_opts = self._effective_run_options()
+                if (
+                    self.config.calc_type == "md"
+                    and str(run_opts.get("ensemble", "NVT")).upper() == "NPT"
+                ) or (
+                    self.config.calc_type == "opt"
+                    and bool(run_opts.get("cell_opt", False))
+                ):
+                    raise ValueError(
+                        "HYFF_ENGINE=fast is refused for NPT and cell "
+                        "optimisation (upstream fast engine falls back "
+                        "silently after large cell changes); use eager."
+                    )
         # Validate option keys against the central schema (plan section 10).
         # In strict mode unknown / mistyped keys raise; otherwise they warn,
         # preserving the historical non-fatal behaviour.

@@ -43,6 +43,7 @@ PAGES = (
     "backends/grace",
     "backends/uma",
     "backends/sevennet",
+    "backends/hyff",
     "backends/nep",
     "workflows/index",
     "workflows/single-point",

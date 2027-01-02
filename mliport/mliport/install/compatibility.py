@@ -736,6 +736,34 @@ BACKENDS["sevennet"] = BackendSpec(
     },
 )
 
+# HyFF shares .venv-mace with MACE (same torch 2.8.0 pins and CUDA channels).
+BACKENDS["hyff"] = BackendSpec(
+    engine="hyff",
+    label="HyFF",
+    distribution="hyff",
+    version="1.5.0",
+    framework="torch",
+    upstream_constraint="torch>=2.7",
+    requires_python=SpecifierSet(">=3.11"),
+    venv_name=".venv-mace",
+    source_url=(
+        "git+https://github.com/Tencent-Hunyuan/Hyra-results.git@"
+        "30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff"
+    ),
+    install_extra=(
+        "warp-lang==1.10.1",
+        "nvalchemi-toolkit-ops==0.3.1",
+    ),
+    arch_profiles={
+        arch: BackendArchProfile(
+            framework_version=profile.framework_version,
+            upstream_supported=profile.upstream_supported,
+            notes=f"Shared .venv-mace with MACE. {profile.notes}",
+        )
+        for arch, profile in BACKENDS["mace"].arch_profiles.items()
+    },
+)
+
 #: Backends that are alternative *environments* for an existing model type
 #: rather than a model type of their own. They are installable targets
 #: (``--engines dpa-legacy``) but never appear in ``--model-type``.

@@ -114,6 +114,7 @@ nav:
       - backends/grace.md
       - backends/uma.md
       - backends/sevennet.md
+      - backends/hyff.md
       - backends/nep.md
   - Workflows:
       - workflows/index.md

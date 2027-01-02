@@ -272,6 +272,7 @@ _SPECS: list[OptionSpec] = [
             "dpa",
             "grace",
             "sevennet",
+            "hyff",
             "nep",
         ),
         description="MLIP engine.",
@@ -473,6 +474,18 @@ _SPECS: list[OptionSpec] = [
             "DPA inference path: 'eager' loads the .pt checkpoint directly "
             "(default) or 'frozen' compiles a cached .pt2 archive once. "
             "Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback."
+        ),
+    ),
+    OptionSpec(
+        "hyff_engine",
+        str,
+        frozenset({"calculator.hyff"}),
+        aliases={"HYFF_ENGINE"},
+        choices=("eager", "fast"),
+        description=(
+            "HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) "
+            "or 'fast' CUDA-only compiled engine with precision fp32. "
+            "No automatic fallback."
         ),
     ),
     OptionSpec(
@@ -1427,6 +1440,7 @@ _TEMPLATE_GROUPS: dict[str, tuple[str, ...]] = {
         "dpa_runtime",
         "dpa_inference",
         "grace_runtime",
+        "hyff_engine",
         "nep_runtime",
         "nep_gpumd_command",
         "charge",

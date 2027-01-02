@@ -196,6 +196,8 @@ def normalize_d3_options(
                 )
         # A single-task checkpoint follows the existing MACE rule: an explicit
         # d3_xc is accepted.
+    if model_type == "hyff" and xc != "pbe":
+        raise ValueError("DFT-D3 for HyFF is allowed only with d3_xc='pbe'.")
     if not xc:
         raise ValueError("d3_xc must name the model's reference functional.")
     if damping not in D3_DAMPINGS:

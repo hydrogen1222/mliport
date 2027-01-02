@@ -129,6 +129,7 @@ class ConfigScreen(Screen):
                     options=[
                         ("UMA (FAIRChem)", "uma"),
                         ("SevenNet", "sevennet"),
+                        ("HyFF", "hyff"),
                         ("MACE", "mace"),
                         ("DPA (DeepMD-kit)", "dpa"),
                         ("GRACE", "grace"),
@@ -243,6 +244,22 @@ class ConfigScreen(Screen):
                     value=grace_runtime or Select.NULL,
                     allow_blank=True,
                     id="grace-runtime-select",
+                )
+
+                hyff_engine = self.app.get_config("hyff_engine")
+                yield Label(
+                    "HyFF Engine (blank = CLI default 'eager'):",
+                    id="hyff-engine-label",
+                )
+                yield Select(
+                    options=[
+                        ("eager (native PyTorch FP32)", "eager"),
+                        ("fast (CUDA-only compiled, precision fp32)", "fast"),
+                    ],
+                    prompt="Use the CLI default (eager)",
+                    value=hyff_engine or Select.NULL,
+                    allow_blank=True,
+                    id="hyff-engine-select",
                 )
 
                 yield Label(
@@ -1567,6 +1584,14 @@ class ConfigScreen(Screen):
             self.app.update_config("grace_runtime", grace_runtime)
         else:
             self.app.update_config("grace_runtime", None)
+        if model_type == "hyff":
+            hyff_select = self.query_one("#hyff-engine-select", Select)
+            hyff_engine = (
+                None if hyff_select.value is Select.NULL else str(hyff_select.value)
+            )
+            self.app.update_config("hyff_engine", hyff_engine)
+        else:
+            self.app.update_config("hyff_engine", None)
         if model_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
                 normalize_device_for_nep,
@@ -1762,7 +1787,14 @@ class ConfigScreen(Screen):
                     npt_model_type = canonical_model_type(self._current_model_type())
                 except ValueError:
                     npt_model_type = ""
-                if npt_model_type not in {"uma", "mace", "grace", "dpa", "sevennet"}:
+                if npt_model_type not in {
+                    "uma",
+                    "mace",
+                    "grace",
+                    "dpa",
+                    "sevennet",
+                    "hyff",
+                }:
                     self.notify(
                         "NPT supports only UMA/MACE/GRACE/DPA", severity="error"
                     )

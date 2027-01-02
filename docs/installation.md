@@ -154,6 +154,7 @@ See [NEP](backends/nep.md) for build instructions and runtime details.
 | NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
 | GRACE | `.venv-grace` | 3.10, 3.11, 3.12, 3.13 | `tensorpotential==0.6.0` (tensorflow 2.20.0) |
 | SevenNet | `.venv` | 3.11, 3.12, 3.13 | `sevenn==0.13.0` (torch 2.13.0) |
+| HyFF | `.venv-mace` | 3.11, 3.12, 3.13 | `hyff @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff` (torch 2.8.0) |
 <!-- END GENERATED -->
 
 The `Python` column shows the versions the installer will accept for that backend.
@@ -269,6 +270,7 @@ carries no kernels below Turing, so Volta stays on `cu126`.
 | NEP | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | experimental |
 | GRACE | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | experimental |
 | SEVENNET | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test |
+| HYFF | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test |
 <!-- END GENERATED -->
 
 Read the cells carefully: `experimental` means the upstream framework does not test

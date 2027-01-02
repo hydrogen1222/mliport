@@ -195,6 +195,7 @@ class RunScreen(Screen):
             "dpa_runtime",
             "dpa_inference",
             "grace_runtime",
+            "hyff_engine",
             "nep_runtime",
             "nep_gpumd_command",
             "d3",

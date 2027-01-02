@@ -49,6 +49,8 @@ MODEL_IDENTITY_KEYS = (
     "compile_enabled",
     "dpa_inference",
     "grace_runtime",
+    "hyff_engine",
+    "hyff_json_sha256",
     "direct_forces",
 )
 #: Dispersion sub-keys that are part of the identity (``dispersion.device`` is not).

@@ -320,6 +320,17 @@ Examples:
             ),
         )
         p.add_argument(
+            "--hyff-engine",
+            dest="hyff_engine",
+            type=str,
+            default=None,
+            choices=["eager", "fast"],
+            help=(
+                "HyFF engine: 'eager' native PyTorch FP32 on CPU/GPU (default) "
+                "or 'fast' CUDA-only compiled engine with precision fp32."
+            ),
+        )
+        p.add_argument(
             "--grace-runtime",
             dest="grace_runtime",
             type=str,
@@ -2066,6 +2077,14 @@ Examples:
         help="GRACE runtime for the model probe: tensorflow (default) or kokkos.",
     )
     doctor_parser.add_argument(
+        "--hyff-engine",
+        dest="hyff_engine",
+        type=str,
+        default=None,
+        choices=["eager", "fast"],
+        help="HyFF engine for the model probe: eager (default) or fast.",
+    )
+    doctor_parser.add_argument(
         "--dtype",
         dest="default_dtype",
         choices=["float32", "float64"],
@@ -2242,6 +2261,7 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
         "dpa_runtime",
         "dpa_inference",
         "grace_runtime",
+        "hyff_engine",
         "nep_runtime",
         "nep_gpumd_command",
         "d3",
@@ -3704,6 +3724,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         dpa_runtime=getattr(args, "dpa_runtime", None),
         dpa_inference=getattr(args, "dpa_inference", None),
         grace_runtime=getattr(args, "grace_runtime", None),
+        hyff_engine=getattr(args, "hyff_engine", None),
     )
     if getattr(args, "json", False):
         payload = {

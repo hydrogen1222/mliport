@@ -329,7 +329,7 @@ def test_invalid_source_uses_public_plan_error() -> None:
 
 
 def test_clean_only_removes_target_venv() -> None:
-    plan = generate_plan(None, ["mace"], device="cpu", clean=True, verify=False)
+    plan = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True, verify=False)
     clean_steps = [s for s in plan.steps if s.stage == "clean"]
     assert len(clean_steps) == 1
     # Only the known .venv-mace path is passed to a cross-platform remover.
@@ -339,7 +339,7 @@ def test_clean_only_removes_target_venv() -> None:
 
 
 def test_clean_step_removes_only_its_target_and_is_idempotent(tmp_path) -> None:
-    plan = generate_plan(None, ["mace"], device="cpu", clean=True, verify=False)
+    plan = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True, verify=False)
     clean = next(step for step in plan.steps if step.stage == "clean")
     target = tmp_path / ".venv-mace"
     target.mkdir()
@@ -568,8 +568,8 @@ def test_nep_is_opt_in_and_isolated_from_other_backends() -> None:
     assert "nep" not in _parser().parse_args([]).engines
     assert _parser().parse_args(["--engines", "nep"]).engines == ["nep"]
 
-    both = generate_plan(None, ["mace", "nep"], device="cpu", clean=True)
-    alone_mace = generate_plan(None, ["mace"], device="cpu", clean=True)
+    both = generate_plan(None, ["mace", "hyff", "nep"], device="cpu", clean=True)
+    alone_mace = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True)
     alone_nep = generate_plan(None, ["nep"], device="cpu", clean=True)
     # Adding NEP appends its own steps; the MACE steps are byte-identical.
     mace_in_both = [s.argv for s in both.steps if ".venv-mace" in " ".join(s.argv)]

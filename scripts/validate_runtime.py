@@ -44,6 +44,7 @@ BACKEND_DISTRIBUTIONS = {
     "dpa": "deepmd-kit",
     "grace": "tensorpotential",
     "sevennet": "sevenn",
+    "hyff": "hyff",
 }
 
 #: Built-in fixture: a rattled four-atom fcc Cu cell (2-32 atoms, no constraints).
@@ -89,6 +90,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--dtype", choices=["float32", "float64"], default="float64")
     parser.add_argument("--head")
+    parser.add_argument(
+        "--hyff-engine",
+        dest="hyff_engine",
+        choices=["eager", "fast"],
+        help="HYFF_ENGINE: eager (default) or fast",
+    )
     parser.add_argument(
         "--accelerator",
         choices=["none", "cueq"],
@@ -306,6 +313,13 @@ def main(argv: list[str] | None = None) -> None:
             "head": args.head,
             **({"dpa_runtime": args.dpa_runtime} if args.dpa_runtime else {}),
             **({"dpa_inference": args.dpa_inference} if args.dpa_inference else {}),
+        },
+        "hyff": {
+            **(
+                {"hyff_engine": args.hyff_engine}
+                if getattr(args, "hyff_engine", None)
+                else {}
+            ),
         },
         "sevennet": {
             "head": args.head,

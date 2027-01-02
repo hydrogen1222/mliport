@@ -36,6 +36,7 @@ BACKEND_DISTRIBUTIONS = {
     "dpa": "deepmd-kit",
     "grace": "tensorpotential",
     "sevennet": "sevenn",
+    "hyff": "hyff",
     # NEP-ASE carries its own inference implementation inside ``calorine``;
     # the native runtime's identity is the ``gpumd`` binary (hash + version),
     # recorded separately because it is not a Python distribution.
@@ -192,6 +193,8 @@ def build_model_record(
         "grace_runtime": info.get("grace_runtime"),
         "accelerator": info.get("accelerator"),
         "modal": info.get("modal"),
+        "hyff_engine": info.get("hyff_engine"),
+        "hyff_json_sha256": info.get("hyff_json_sha256"),
         "checkpoint_tensors_verified": info.get("checkpoint_tensors_verified"),
         "inference_preset": info.get("inference_preset"),
         "nitro_enabled": info.get("nitro_enabled"),

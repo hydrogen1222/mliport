@@ -243,6 +243,17 @@ class CalculatorFactory:
                 head=kwargs.get("head"),
                 accelerator=kwargs.get("accelerator", "none"),
             )
+        elif m_type == "hyff":
+            from mliport.calculators.hyff_calc import (  # noqa: PLC0415
+                HyFFCalculatorWrapper,
+            )
+
+            base: BaseMLIPCalculator = HyFFCalculatorWrapper(
+                model_path=model_path,
+                device=device,
+                task=normalized_task,
+                hyff_engine=kwargs.get("hyff_engine", "eager"),
+            )
         elif m_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
                 normalize_device_for_nep,

@@ -90,6 +90,7 @@ def _build_api_cli(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
 ) -> dict[str, Any]:
     """Collect non-None API kwargs into a canonical option dict for the resolver."""
     cli: dict[str, Any] = {}
@@ -104,6 +105,7 @@ def _build_api_cli(
         ("dpa_runtime", dpa_runtime),
         ("dpa_inference", dpa_inference),
         ("grace_runtime", grace_runtime),
+        ("hyff_engine", hyff_engine),
         ("nep_gpumd_command", nep_gpumd_command),
     ):
         if value is not None:
@@ -210,6 +212,7 @@ def run_single_point(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -279,6 +282,7 @@ def run_single_point(
         dpa_runtime=dpa_runtime,
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
+        hyff_engine=hyff_engine,
     )
     config = _api_resolve(
         "sp",
@@ -324,6 +328,7 @@ def run_optimization(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -411,6 +416,7 @@ def run_optimization(
         dpa_runtime=dpa_runtime,
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
+        hyff_engine=hyff_engine,
     )
     config = _api_resolve(
         "opt",
@@ -463,6 +469,7 @@ def run_md(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -574,6 +581,7 @@ def run_md(
         dpa_runtime=dpa_runtime,
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
+        hyff_engine=hyff_engine,
     )
     config = _api_resolve(
         "md",
@@ -634,6 +642,7 @@ def run_confsearch(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     **kwargs: Any,
@@ -715,6 +724,7 @@ def run_confsearch(
         dpa_runtime=dpa_runtime,
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
+        hyff_engine=hyff_engine,
     )
     config, resolved = _api_resolve_full(
         "confsearch",
@@ -783,6 +793,7 @@ def run_neb(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     **kwargs,
@@ -874,6 +885,7 @@ def run_neb(
         dpa_runtime=dpa_runtime,
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
+        hyff_engine=hyff_engine,
     )
     config, resolved = _api_resolve_full(
         "neb",
@@ -925,6 +937,7 @@ def calculate_energy(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     output_dir: str | Path | None = None,
@@ -997,6 +1010,7 @@ def calculate_energy(
                 dpa_runtime=dpa_runtime,
                 dpa_inference=dpa_inference,
                 grace_runtime=grace_runtime,
+                hyff_engine=hyff_engine,
                 nep_gpumd_command=nep_gpumd_command,
                 profile=profile,
                 strict_config=strict_config,
@@ -1021,6 +1035,7 @@ def calculate_energy(
             dpa_runtime=dpa_runtime,
             dpa_inference=dpa_inference,
             grace_runtime=grace_runtime,
+            hyff_engine=hyff_engine,
             nep_gpumd_command=nep_gpumd_command,
             profile=profile,
             strict_config=strict_config,
@@ -1043,6 +1058,7 @@ def calculate_energy(
             dpa_runtime=dpa_runtime,
             dpa_inference=dpa_inference,
             grace_runtime=grace_runtime,
+            hyff_engine=hyff_engine,
             nep_gpumd_command=nep_gpumd_command,
             profile=profile,
             strict_config=strict_config,

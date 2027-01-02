@@ -27,6 +27,8 @@ IDENTITY_KEYS = (
     "dpa_runtime",
     "dpa_inference",
     "grace_runtime",
+    "hyff_engine",
+    "hyff_json_sha256",
     "checkpoint_tensors_verified",
     "compile_enabled",
     "actual_device_type",

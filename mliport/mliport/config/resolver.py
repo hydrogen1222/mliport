@@ -623,6 +623,47 @@ def resolve_config(
             if skin_rv is not None and skin_rv.source.startswith("built-in defaults"):
                 # grace-runtime's own default skin is 0.5 A when unset.
                 sources.pop("neighbor_skin", None)
+    if model_type == "hyff":
+        hyff_engine_source = sources.get("hyff_engine")
+        hyff_engine = (
+            str(hyff_engine_source.value if hyff_engine_source is not None else "eager")
+            .strip()
+            .lower()
+        )
+        if hyff_engine not in {"eager", "fast"}:
+            raise ValueError(
+                f"HYFF_ENGINE={hyff_engine!r} is invalid; choose 'eager' or "
+                "'fast'. mliport never falls back."
+            )
+        if calc_type == "batch" and hyff_engine != "eager":
+            # Batch evaluates many unrelated structures; fast captures one
+            # fixed system, so batch always uses eager.
+            hyff_engine = "eager"
+            hyff_engine_source = ResolvedValue("eager", "batch requires eager")
+        sources["hyff_engine"] = ResolvedValue(
+            hyff_engine,
+            hyff_engine_source.source
+            if hyff_engine_source is not None
+            else "built-in defaults",
+        )
+        if hyff_engine == "fast":
+            ensemble_value = sources.get("ensemble")
+            if (
+                ensemble_value is not None
+                and str(ensemble_value.value).strip().upper() == "NPT"
+            ):
+                raise ValueError(
+                    "HYFF_ENGINE=fast is refused for NPT: upstream's fast "
+                    "engine silently falls back to eager after large cell "
+                    "changes. Use HYFF_ENGINE=eager."
+                )
+            cell_opt_value = sources.get("cell_opt")
+            if cell_opt_value is not None and bool(cell_opt_value.value):
+                raise ValueError(
+                    "HYFF_ENGINE=fast is refused for cell optimisation: "
+                    "upstream's fast engine silently falls back to eager after "
+                    "large cell changes. Use HYFF_ENGINE=eager."
+                )
     settings_path = str(settings.path) if settings and settings.path else None
 
     # ---- Split calculator vs run options. ----

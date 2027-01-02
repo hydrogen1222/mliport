@@ -61,6 +61,13 @@ _ENGINE_SPECS: dict[str, dict[str, str]] = {
         "framework": "torch",
         "install": "Install deepmd-kit[torch] in the dedicated .venv-dpa environment.",
     },
+    "hyff": {
+        "label": "HyFF",
+        "distribution": "hyff",
+        "module": "hyff.calculator",
+        "framework": "torch",
+        "install": "Install HyFF in the shared .venv-mace environment: ./scripts/install_mliport.sh --engines hyff",
+    },
     "sevennet": {
         "label": "SevenNet",
         "distribution": "sevenn",
@@ -418,6 +425,7 @@ def _model_probe(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -431,6 +439,7 @@ def _model_probe(
         "dpa_runtime": runtime,
         "dpa_inference": dpa_inference,
         "grace_runtime": grace_runtime,
+        "hyff_engine": hyff_engine,
         "device": probe_device,
         "model_path": str(model_path.resolve()),
         "task": task,
@@ -464,6 +473,8 @@ try:
         options["dpa_inference"] = request["dpa_inference"]
     if request["probe_engine"] == "grace" and request.get("grace_runtime"):
         options["grace_runtime"] = request["grace_runtime"]
+    if request["probe_engine"] == "hyff" and request.get("hyff_engine"):
+        options["hyff_engine"] = request["hyff_engine"]
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -765,6 +776,7 @@ def run_diagnostics(
     dpa_runtime: str | None = None,
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -1383,7 +1395,8 @@ def run_diagnostics(
             grace_kokkos and not (mp.is_file() and mp.suffix.lower() == ".npz")
         )
         wrong_kind = (target_engine == "grace" and grace_wrong) or (
-            target_engine in {"uma", "mace", "dpa", "sevennet"} and not mp.is_file()
+            target_engine in {"uma", "mace", "dpa", "sevennet", "hyff"}
+            and not mp.is_file()
         )
         if wrong_kind:
             if grace_kokkos:
@@ -1481,6 +1494,7 @@ def run_diagnostics(
                 dpa_runtime=dpa_runtime,
                 dpa_inference=dpa_inference,
                 grace_runtime=grace_runtime,
+                hyff_engine=hyff_engine,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]
@@ -1488,6 +1502,8 @@ def run_diagnostics(
                     details.append(f"dpa_runtime={probe['dpa_runtime']}")
                 if probe.get("grace_runtime"):
                     details.append(f"grace_runtime={probe['grace_runtime']}")
+                if probe.get("hyff_engine"):
+                    details.append(f"hyff_engine={probe['hyff_engine']}")
                 if probe.get("deepmd_version"):
                     details.append(f"deepmd-kit={probe['deepmd_version']}")
                 if probe.get("active_head") is not None:
