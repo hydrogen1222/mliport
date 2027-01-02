@@ -74,8 +74,10 @@ identity, and never lets HyFF download weights from a model keyword.
   value is never passed to HyFF, which reads `spin` as multiplicity.
 - `--d3` is accepted only with `d3_xc=pbe`.
 - Status: upstream states its results were recorded on NVIDIA H20 GPUs and
-  "Other GPUs are untested". Until mliport's own V100 acceptance passes, treat
-  GPU support beyond H20 as not yet verified.
+  "Other GPUs are untested". mliport's round-2 acceptance passes on a Tesla
+  V100-SXM2-16GB for all four materials models (`eager` and `fast`, plus
+  single-point, 10-step NVE, five-image NEB, 10-step NPT and CPU/GPU parity);
+  other non-H20 GPUs stay unverified.
 
 ## Run it
 

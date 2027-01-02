@@ -64,8 +64,10 @@ HyFF 与 MACE 共用 `.venv-mace`（torch 2.8.0 固定版本一致；安装器�
   多重度/`spin` 不为 1 的结构会被拒绝；其他模型约定的 `spin` 值绝不会传给把
   `spin` 当作多重度的 HyFF。
 - `--d3` 只允许搭配 `d3_xc=pbe`。
-- 状态：上游说明其结果是在 NVIDIA H20 GPU 上记录的，且“其他 GPU 未测试”。在
-  mliport 自己的 V100 验收通过之前，H20 之外的 GPU 支持仍视为未验证。
+- 状态：上游说明其结果是在 NVIDIA H20 GPU 上记录的，且“其他 GPU 未测试”。mliport
+  第二轮的实机验收已在 Tesla V100-SXM2-16GB 上通过四个材料模型（`eager` 与 `fast`，
+  以及单点、10 步 NVE、五 image NEB、10 步 NPT 和 CPU/GPU 一致性）；H20 之外的其它 GPU
+  仍视为未验证。
 
 ## 运行
 

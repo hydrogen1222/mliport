@@ -66,34 +66,47 @@ mliport 本身不包含模型。它通过适配器加载别人训练好的势函
 | `uma_s_1p2p1_ft_r2scan_omat` | uma | `uma-s-1p2p1-ft-r2scan.pt` | `omat` | 由模型决定 | `verified` | `verified` | 单点、力与 MD 已验证；NEB 被梯度预检拒绝 — [UMA 记录](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6878717708) |
 | `nep89_gpumd` | nep | NEP89 `nep.txt` | — | 由模型决定 | `unsupported` | `verified` | [原生 GPU 运行时证据](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6689717878) |
 | `dpa_sse` | dpa | `SSE-VASP-dpa2.pt`（转换后） | `Default`（DPA-2） | float64 | `verified` | `verified` | 旧运行时，`DPA_RUNTIME=legacy` — [可调用性检查](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888508331)、[参考值](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888125522) |
-| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
-| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
-| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
-| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
-| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
-| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
-| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
-| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | 默认 | 由模型决定 | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
-| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | 默认 | 由模型决定 | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
-| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | 单任务 | `float32` | `untested` | `untested` | — |
-| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `untested` | `untested` | — |
-| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `untested` | `untested` | — |
-| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | 材料 | `float32` | `untested` | `untested` | — |
-| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | 材料 | `float32` | `untested` | `untested` | — |
-| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `untested` | `untested` | — |
-| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `untested` | `untested` | — |
+| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | 单任务 | 由模型决定 | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | 单任务 | 由模型决定 | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | 单任务 | 由模型决定 | `untested` | `verified` | CPU 完整探针有限差分 6.2e-3 eV/Å，超过 5e-3；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | 由模型决定 | `verified` | `verified` | 中性单重态 `[0, 1]`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | 由模型决定 | `verified` | `verified` | 中性单重态 `[0, 1]`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | 由模型决定 | `verified` | `verified` | 中性单重态 `[0, 1]`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | 由模型决定 | `verified` | `verified` | 中性单重态 `[0, 1]`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | 默认 | 由模型决定 | `verified` | `verified` | `GRACE_RUNTIME=kokkos`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | 默认 | 由模型决定 | `verified` | `verified` | `GRACE_RUNTIME=kokkos`；[V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | 单任务 | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | 材料 | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | 材料 | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `verified` | `verified` | [V100 第二轮](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
 
-这些状态背后的检查是 2026-11-14 在一张 Tesla V100-SXM2-16GB（驱动 580.173.02）上、用安装器
-建出来的环境跑出来的：mace-torch 0.3.16 配 torch 2.8.0、deepmd-kit 3.2.1.dev63 配 torch
+较早的行是 2026-11-14 在一张 Tesla V100-SXM2-16GB（驱动 580.173.02）上、用当时安装器
+建出来的环境检查的：mace-torch 0.3.16 配 torch 2.8.0、deepmd-kit 3.2.1.dev63 配 torch
 2.11.0、tensorpotential 0.6.0 配 TensorFlow 2.20.0、fairchem-core 2.25.0 配 torch 2.13.0。
-每个 `verified` 模型都成功加载，在 50 原子的 `li10gep2s12_primitive.vasp` 晶胞上给出有限的能量、
-力和应力，记录的身份与实际一致，并且在两种设备上都跑完了有界的可调用性检查（共享计算器、中心
-差分力、10 步 NVE、五个 image 的 NEB）。所有 profile 里，CPU 与 GPU 在该晶胞上的最大差别是
-**6.1e-7 eV/atom** 和 **7.5e-6 eV/Å**，都来自 `mace_omat_float32`；float64 模型在 1e-14 量级
-一致。UMA 的运行记录里是 `inference_preset: batch`、`nitro_enabled: false`，而
-`--inference-mode turbo` 记录的是 `multigpu` 且 `nitro_enabled: false`。表中的一行是例外：
-r²SCAN 微调版被 NEB 的梯度预检拒绝，因为它的能量标度在 float32 下分辨不出导数。记录、哈希、
-差值和原样保留的报错见 [pull request #75](https://github.com/hydrogen1222/mliport/pull/75)。
+第二轮的行是 2027-01-02 在同一张卡（驱动 580.173.02）上、用安装器环境检查的：mace-torch
+0.3.17 配 torch 2.8.0、deepmd-kit 3.2.1 配 torch 2.11.0、tensorpotential 0.6.0 与
+grace-runtime 0.1.4 配 TensorFlow 2.20.0、fairchem-core 2.27.0 配 torch 2.13.0、sevenn
+0.13.0 与 hyff 1.5.0。每个 `verified` 模型都成功加载，在 50 原子的
+`li10gep2s12_primitive.vasp` 晶胞上给出有限的能量、力和应力，记录的身份与实际一致，并且
+在两种设备上都跑完了有界的可调用性检查（共享计算器、中心差分力、10 步 NVE、五个 image 的
+NEB），下面注明的例外除外。第二轮 profile 在该晶胞上的 CPU–GPU 最大差别是
+**1.5e-6 eV/atom** 和 **4.4e-6 eV/Å**（全部 profile 为 1.5e-6 与 7.5e-6，后者来自
+`mace_omat_float32`）；float64 模型在 1e-14 量级一致。相对 §5.0 基线的升级包检查在
+1.1e-7 eV/atom 与 3.9e-6 eV/Å 以内一致。UMA `default`/`turbo` 映射到
+`single_point`/`multigpu` 且 `nitro_enabled: false`，`fp64` 记录 `single_point_fp64`。
+r²SCAN 微调版在 float32 下仍被 NEB 梯度预检拒绝，但其 fp64 五 image NEB 探针通过。记录、
+哈希、差值和原样报错见
+[pull request #75](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089)。
+
+表中有两个第二轮例外。DPA-4.1C-Air CPU 保留为 `untested`：`doctor`、单点和力均通过，但
+内置 Cu 有限差分检查在 CPU 上达到 6.25e-3 eV/Å，超过 float32 的 5e-3 eV/Å 容差（GPU 通过）。
+DPA4C-Nano CPU 在 `OMP_NUM_THREADS=1` 下通过（4.17e-3 eV/Å），默认线程运行处于边缘。DPA-4.5
+eager 推理已验证，但 V100 上 DPA-4.5-Mini 的 `DPA_INFERENCE=frozen` 导出在 parity 门失败，
+因为上游 deepmd 3.2.1 把仅 CPU 的 `deepmd::border_exchange` 算子写进 AOTI 图；DPA4-Neo 的
+frozen parity 通过（400 原子下 1.06e-9 eV/atom、4.08e-6 eV/Å）。
 
 有一行需要说明。NEP89 有两种磁盘格式，两者的运行时支持并不相同。GPUMD 分发的那份
 （`potentials/nep/nep89_20250409/nep89_20250409.txt`，旧式 `nep4_zbl` 头，89 元素，15.6 MB）

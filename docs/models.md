@@ -74,39 +74,55 @@ is a separate question that this table does not answer.
 | `uma_s_1p2p1_ft_r2scan_omat` | uma | `uma-s-1p2p1-ft-r2scan.pt` | `omat` | model-defined | `verified` | `verified` | SP, forces and MD verified; NEB refused by the gradient preflight — [UMA record](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6878717708) |
 | `nep89_gpumd` | nep | NEP89 `nep.txt` | — | model-defined | `unsupported` | `verified` | [native GPU runtime evidence](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6689717878) |
 | `dpa_sse` | dpa | `SSE-VASP-dpa2.pt` (converted) | `Default` (DPA-2) | float64 | `verified` | `verified` | legacy runtime, `DPA_RUNTIME=legacy` — [callable check](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888508331), [reference values](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888125522) |
-| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | single task | model-defined | `untested` | `untested` | — |
-| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | single task | model-defined | `untested` | `untested` | — |
-| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | single task | model-defined | `untested` | `untested` | — |
-| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
-| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
-| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
-| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
-| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | default | model-defined | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
-| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | default | model-defined | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
-| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | single task | `float32` | `untested` | `untested` | — |
-| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `untested` | `untested` | — |
-| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `untested` | `untested` | — |
-| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | materials | `float32` | `untested` | `untested` | — |
-| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | materials | `float32` | `untested` | `untested` | — |
-| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `untested` | `untested` | — |
-| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `untested` | `untested` | — |
+| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | single task | model-defined | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | single task | model-defined | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | single task | model-defined | `untested` | `verified` | CPU full probe finite-difference 6.2e-3 eV/Å vs 5e-3; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | model-defined | `verified` | `verified` | neutral singlet `[0, 1]`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | model-defined | `verified` | `verified` | neutral singlet `[0, 1]`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | model-defined | `verified` | `verified` | neutral singlet `[0, 1]`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | model-defined | `verified` | `verified` | neutral singlet `[0, 1]`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | default | model-defined | `verified` | `verified` | `GRACE_RUNTIME=kokkos`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | default | model-defined | `verified` | `verified` | `GRACE_RUNTIME=kokkos`; [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | single task | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | materials | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | materials | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
+| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `verified` | `verified` | [V100 r2](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089) |
 
-The checks behind these cells ran on 2026-11-14 on one Tesla
-V100-SXM2-16GB (driver 580.173.02), in the environments the installer builds:
-mace-torch 0.3.16 on torch 2.8.0, deepmd-kit 3.2.1.dev63 on torch 2.11.0,
+The earlier rows were checked on 2026-11-14 on one Tesla
+V100-SXM2-16GB (driver 580.173.02), in the environments the installer built
+then: mace-torch 0.3.16 on torch 2.8.0, deepmd-kit 3.2.1.dev63 on torch 2.11.0,
 tensorpotential 0.6.0 on TensorFlow 2.20.0, fairchem-core 2.25.0 on torch
-2.13.0. Every `verified` model loaded, gave finite energy, forces and stress on
-the 50-atom `li10gep2s12_primitive.vasp` cell, matched its recorded identity and
-completed the bounded probe (shared calculator, central-difference forces, 10
-NVE steps, a five-image NEB) on both devices. Across all profiles the largest
-CPU–GPU difference on that cell was **6.1e-7 eV/atom** and **7.5e-6 eV/Å**, both
-from `mace_omat_float32`; the float64 models agree at the 1e-14 level. The UMA
-runs record `inference_preset: batch` with `nitro_enabled: false`, and
-`--inference-mode turbo` records `multigpu` with `nitro_enabled: false`. One
-exception is stated in the table: the r²SCAN fine-tune is refused by the NEB
-gradient preflight, because its energy scale does not resolve the derivative in
-float32. Records, hashes, deltas and verbatim failures are in
-[pull request #75](https://github.com/hydrogen1222/mliport/pull/75).
+2.13.0. The round-2 rows were checked on 2027-01-02 on the same card (driver
+580.173.02) in installer-built environments: mace-torch 0.3.17 on torch 2.8.0,
+deepmd-kit 3.2.1 on torch 2.11.0, tensorpotential 0.6.0 with grace-runtime
+0.1.4 on TensorFlow 2.20.0, fairchem-core 2.27.0 on torch 2.13.0, sevenn 0.13.0
+and hyff 1.5.0. Every `verified` model loaded, gave finite energy, forces and
+stress on the 50-atom `li10gep2s12_primitive.vasp` cell, matched its recorded
+identity and completed the bounded probe (shared calculator,
+central-difference forces, 10 NVE steps, a five-image NEB) on both devices,
+except for the notes below. Across the round-2 profiles the largest CPU–GPU
+difference on that cell was **1.5e-6 eV/atom** and **4.4e-6 eV/Å** (1.5e-6 and
+7.5e-6 across all profiles, the latter from `mace_omat_float32`); float64 models
+agree at the 1e-14 level. Upgraded-package checks against the §5.0 baseline
+agreed within 1.1e-7 eV/atom and 3.9e-6 eV/Å. UMA `default`/`turbo` map to
+`single_point`/`multigpu` with `nitro_enabled: false`; `fp64` records
+`single_point_fp64`. The r²SCAN fine-tune is still refused by the NEB gradient
+preflight in float32, while its fp64 five-image NEB probe passed. Records,
+hashes, deltas and verbatim failures are in
+[pull request #75](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-8305099089).
+
+Two round-2 exceptions are explicit in the table. DPA-4.1C-Air CPU is left
+`untested`: `doctor`, single point and forces pass, but the built-in Cu
+finite-difference check reaches 6.25e-3 eV/Å against the float32 5e-3 eV/Å
+tolerance on CPU (GPU passes). DPA4C-Nano CPU passes with
+`OMP_NUM_THREADS=1` (4.17e-3 eV/Å); default threaded runs are marginal. DPA-4.5
+eager inference is verified, but `DPA_INFERENCE=frozen` export on V100 for
+DPA-4.5-Mini fails in the parity gate because upstream deepmd 3.2.1 emits the
+CPU-only `deepmd::border_exchange` op into the AOTI graph; DPA4-Neo frozen
+parity passes (1.06e-9 eV/atom, 4.08e-6 eV/Å at 400 atoms).
 
 One row deserves a note. There are two on-disk NEP89 layouts and they do not
 have the same runtime support. The model distributed with GPUMD
