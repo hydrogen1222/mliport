@@ -178,9 +178,13 @@ BUILTIN_DEFAULTS: dict[str, dict[str, Any]] = {
         # float32 with --dtype float32 / DEFAULT_DTYPE=float32 for throughput.
         "default_dtype": "float64",
         "head": None,
+        "accelerator": "none",
     },
     "calculator.dpa": {
         "dpa_inference": "eager",
+    },
+    "calculator.sevennet": {
+        "accelerator": "none",
     },
     "calculator.hyff": {
         "hyff_engine": "eager",
@@ -283,6 +287,7 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
         lines.append("# Optional MACE fields:")
         lines.append("# HEAD = default")
         lines.append("# DEFAULT_DTYPE = float64")
+        lines.append("# ACCELERATOR = none  # none | cueq")
     elif normalized == "dpa":
         lines.append("TASK = bulk")
         lines.append("HEAD = Omat24  # branch of the multi-task checkpoint")
@@ -290,6 +295,7 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
     elif normalized == "sevennet":
         lines.append("TASK = bulk")
         lines.append("# HEAD = mpa  # modal for multi-task checkpoints")
+        lines.append("# ACCELERATOR = none  # none | cueq")
     elif normalized == "hyff":
         lines.append("TASK = bulk")
         lines.append("HYFF_ENGINE = eager  # eager | fast (fast is CUDA-only)")

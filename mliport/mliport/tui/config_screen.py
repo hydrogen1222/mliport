@@ -246,6 +246,22 @@ class ConfigScreen(Screen):
                     id="grace-runtime-select",
                 )
 
+                accelerator = self.app.get_config("accelerator")
+                yield Label(
+                    "Accelerator (MACE/SevenNet; blank = none):",
+                    id="accelerator-label",
+                )
+                yield Select(
+                    options=[
+                        ("none (default)", "none"),
+                        ("cueq (cuEquivariance, optional extra)", "cueq"),
+                    ],
+                    prompt="Use the default (none)",
+                    value=accelerator or Select.NULL,
+                    allow_blank=True,
+                    id="accelerator-select",
+                )
+
                 hyff_engine = self.app.get_config("hyff_engine")
                 yield Label(
                     "HyFF Engine (blank = CLI default 'eager'):",
@@ -1584,6 +1600,16 @@ class ConfigScreen(Screen):
             self.app.update_config("grace_runtime", grace_runtime)
         else:
             self.app.update_config("grace_runtime", None)
+        if model_type in {"mace", "sevennet"}:
+            accelerator_select = self.query_one("#accelerator-select", Select)
+            accelerator = (
+                None
+                if accelerator_select.value is Select.NULL
+                else str(accelerator_select.value)
+            )
+            self.app.update_config("accelerator", accelerator)
+        else:
+            self.app.update_config("accelerator", None)
         if model_type == "hyff":
             hyff_select = self.query_one("#hyff-engine-select", Select)
             hyff_engine = (

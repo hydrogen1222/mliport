@@ -308,7 +308,15 @@ def main(argv: list[str] | None = None) -> None:
     }
     kwargs = {
         "uma": {"inference_mode": "default"},
-        "mace": {"default_dtype": args.dtype, "head": args.head},
+        "mace": {
+            "default_dtype": args.dtype,
+            "head": args.head,
+            **(
+                {"accelerator": args.accelerator}
+                if getattr(args, "accelerator", None)
+                else {}
+            ),
+        },
         "dpa": {
             "head": args.head,
             **({"dpa_runtime": args.dpa_runtime} if args.dpa_runtime else {}),

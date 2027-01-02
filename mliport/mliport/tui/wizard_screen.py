@@ -142,6 +142,16 @@ class NewTaskScreen(Screen):
                 allow_blank=True,
                 id="wizard-hyff-engine",
             ),
+            Select(
+                [
+                    ("none (CLI default)", "none"),
+                    ("cueq (cuEquivariance, optional)", "cueq"),
+                ],
+                prompt="Accelerator for MACE/SevenNet (blank = none)",
+                value=Select.NULL,
+                allow_blank=True,
+                id="wizard-accelerator",
+            ),
             Static("", id="wizard-run-note"),
             Static("", id="wizard-folder-hint"),
             Input(placeholder="Folder to create", id="wizard-folder"),
@@ -303,6 +313,7 @@ class NewTaskScreen(Screen):
             self.query_one("#wizard-dpa-inference", Select).value = Select.NULL
             self.query_one("#wizard-grace-runtime", Select).value = Select.NULL
             self.query_one("#wizard-hyff-engine", Select).value = Select.NULL
+            self.query_one("#wizard-accelerator", Select).value = Select.NULL
         elif event.select.id == "wizard-calc-type":
             self._refresh_run_note()
         if event.select.id in {"wizard-calc-type", "wizard-model-type"}:
@@ -336,6 +347,11 @@ class NewTaskScreen(Screen):
         dpa_inference = None
         grace_runtime = None
         hyff_engine = None
+        accelerator = None
+        if model_type in {"mace", "sevennet"}:
+            accel_selector = self.query_one("#wizard-accelerator", Select)
+            if accel_selector.value is not Select.NULL:
+                accelerator = str(accel_selector.value)
         if model_type == "hyff":
             hyff_selector = self.query_one("#wizard-hyff-engine", Select)
             if hyff_selector.value is not Select.NULL:
@@ -374,6 +390,7 @@ class NewTaskScreen(Screen):
                 dpa_inference=dpa_inference,
                 grace_runtime=grace_runtime,
                 hyff_engine=hyff_engine,
+                accelerator=accelerator,
                 device=device,
             )
         except TaskFolderError as exc:

@@ -432,6 +432,7 @@ def _model_probe(
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
+    accelerator: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -446,6 +447,7 @@ def _model_probe(
         "dpa_inference": dpa_inference,
         "grace_runtime": grace_runtime,
         "hyff_engine": hyff_engine,
+        "accelerator": accelerator,
         "nep_cuda_smoke": bool(
             probe_engine == "nep"
             and str(probe_device).startswith("cuda")
@@ -486,6 +488,8 @@ try:
         options["grace_runtime"] = request["grace_runtime"]
     if request["probe_engine"] == "hyff" and request.get("hyff_engine"):
         options["hyff_engine"] = request["hyff_engine"]
+    if request.get("accelerator"):
+        options["accelerator"] = request["accelerator"]
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -813,6 +817,7 @@ def run_diagnostics(
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
+    accelerator: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -1533,6 +1538,7 @@ def run_diagnostics(
                 dpa_inference=dpa_inference,
                 grace_runtime=grace_runtime,
                 hyff_engine=hyff_engine,
+                accelerator=accelerator,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]

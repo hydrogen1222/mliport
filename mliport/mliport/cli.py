@@ -320,6 +320,17 @@ Examples:
             ),
         )
         p.add_argument(
+            "--accelerator",
+            dest="accelerator",
+            type=str,
+            default=None,
+            choices=["none", "cueq"],
+            help=(
+                "Optional acceleration for MACE/SevenNet: 'none' (default) or "
+                "'cueq' (cuEquivariance; not installed by default)."
+            ),
+        )
+        p.add_argument(
             "--hyff-engine",
             dest="hyff_engine",
             type=str,
@@ -2085,6 +2096,14 @@ Examples:
         help="HyFF engine for the model probe: eager (default) or fast.",
     )
     doctor_parser.add_argument(
+        "--accelerator",
+        dest="accelerator",
+        type=str,
+        default=None,
+        choices=["none", "cueq"],
+        help="Optional ACCELERATOR for the MACE/SevenNet model probe.",
+    )
+    doctor_parser.add_argument(
         "--dtype",
         dest="default_dtype",
         choices=["float32", "float64"],
@@ -2262,6 +2281,7 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
         "dpa_inference",
         "grace_runtime",
         "hyff_engine",
+        "accelerator",
         "nep_runtime",
         "nep_gpumd_command",
         "d3",
@@ -3725,6 +3745,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         dpa_inference=getattr(args, "dpa_inference", None),
         grace_runtime=getattr(args, "grace_runtime", None),
         hyff_engine=getattr(args, "hyff_engine", None),
+        accelerator=getattr(args, "accelerator", None),
     )
     if getattr(args, "json", False):
         payload = {

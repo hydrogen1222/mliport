@@ -157,6 +157,7 @@ class MACECalculatorWrapper(BaseMLIPCalculator):
         default_dtype: str = "float64",
         task: str = "bulk",
         head: str | None = None,
+        accelerator: str = "none",
     ):
         """
         Initialize MACE calculator wrapper.
@@ -195,6 +196,11 @@ class MACECalculatorWrapper(BaseMLIPCalculator):
         self._default_dtype = str(default_dtype).lower()
         self._task = str(task).strip().lower()
         self._head = str(head).strip() if head is not None else None
+        self._accelerator = str(accelerator).strip().lower()
+        if self._accelerator not in {"none", "cueq"}:
+            raise ValueError(
+                f"Invalid ACCELERATOR {accelerator!r}; choose 'none' or 'cueq'."
+            )
         self._calculator: Calculator | None = None
 
         if not self.model_path.exists():
@@ -222,6 +228,10 @@ class MACECalculatorWrapper(BaseMLIPCalculator):
                     "  .venv-mace/bin/mliport tui\n"
                     "See the repository root README.md or README_CN.md."
                 )
+            if self._accelerator == "cueq":
+                from mliport.calculators.cueq import require_cueq  # noqa: PLC0415
+
+                require_cueq(self._device)
             try:
                 from mace.calculators import MACECalculator  # noqa: PLC0415
             except ImportError as e:  # pragma: no cover
@@ -235,6 +245,7 @@ class MACECalculatorWrapper(BaseMLIPCalculator):
                 "model_paths": str(self.model_path),
                 "device": self._device,
                 "default_dtype": self._default_dtype,
+                "enable_cueq": self._accelerator == "cueq",
             }
             # MACE's MACECalculator selects the active head via the ``head``
             # keyword (singular, a string) -- NOT ``heads`` (plural). The
@@ -321,6 +332,7 @@ class MACECalculatorWrapper(BaseMLIPCalculator):
             "model_path": str(self.model_path),
             "device": self._device,
             "default_dtype": self._default_dtype,
+            "accelerator": self._accelerator,
             "head": self._head,
             "task": self._task,
             "implemented_properties": self.implemented_properties,

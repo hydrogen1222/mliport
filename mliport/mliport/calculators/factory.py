@@ -194,6 +194,7 @@ class CalculatorFactory:
                 task=normalized_task,
                 default_dtype=kwargs.get("default_dtype", "float64"),
                 head=kwargs.get("head"),
+                accelerator=kwargs.get("accelerator", "none"),
             )
         elif m_type == "dpa":
             from mliport.calculators.dpa_calc import (

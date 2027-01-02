@@ -477,6 +477,17 @@ _SPECS: list[OptionSpec] = [
         ),
     ),
     OptionSpec(
+        "accelerator",
+        str,
+        frozenset({"calculator.mace", "calculator.sevennet"}),
+        aliases={"ACCELERATOR"},
+        choices=("none", "cueq"),
+        description=(
+            "Optional acceleration for MACE and SevenNet: 'none' (default) or "
+            "'cueq' (cuEquivariance; not installed by default)."
+        ),
+    ),
+    OptionSpec(
         "hyff_engine",
         str,
         frozenset({"calculator.hyff"}),
@@ -1441,6 +1452,7 @@ _TEMPLATE_GROUPS: dict[str, tuple[str, ...]] = {
         "dpa_inference",
         "grace_runtime",
         "hyff_engine",
+        "accelerator",
         "nep_runtime",
         "nep_gpumd_command",
         "charge",

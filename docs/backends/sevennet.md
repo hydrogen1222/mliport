@@ -27,6 +27,16 @@ constraints keep the pins consistent.
 |---|---|---|---|---|---|
 <!-- END GENERATED -->
 
+## Optional cuEquivariance acceleration
+
+`ACCELERATOR = cueq` (`--accelerator cueq`) sets live `enable_cueq=True` for
+SevenNet. cuEquivariance is not installed by default; the missing-package
+message prints the exact `uv pip install` command using the environment's
+`mliport-constraints.txt` (`cuequivariance==0.6.1`, `cuequivariance-torch==0.6.1`,
+`cuequivariance-ops-torch-cu12==0.6.1`; Python 3.13 has no ops wheel). On CUDA
+the ops library must import; mliport fails closed instead of using the slow
+generic fallback.
+
 ## Models and tasks
 
 - Single-task checkpoints (for example `checkpoint_7net_nano_5.5.pth`) use no

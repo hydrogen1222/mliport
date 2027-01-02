@@ -123,6 +123,10 @@ class SevenNetCalculatorWrapper(BaseMLIPCalculator):
         """Return the cached SevenNet ASE calculator (lazy import)."""
         if self._calculator is None:
             modal = self._resolve_modal()
+            if self._accelerator == "cueq":
+                from mliport.calculators.cueq import require_cueq  # noqa: PLC0415
+
+                require_cueq(self._device)
             try:
                 from sevenn.calculator import SevenNetCalculator  # noqa: PLC0415
             except ImportError as exc:  # pragma: no cover

@@ -56,6 +56,16 @@ After installation, verify with:
 
 The `mace_omat` profiles use `mace-omat-0-medium.model` from the upstream MACE releases, referenced by SHA-256 in `validation/science/model_manifest.json`. See [Models](../models.md) for download instructions.
 
+## Optional cuEquivariance acceleration
+
+`ACCELERATOR = cueq` (`--accelerator cueq`) passes `enable_cueq=True` to MACE.
+cuEquivariance is not installed by default; when missing, mliport prints the
+exact `uv pip install` command pinned by the environment's
+`mliport-constraints.txt` (`cuequivariance==0.6.1`, `cuequivariance-torch==0.6.1`,
+`cuequivariance-ops-torch-cu12==0.6.1`; Python 3.13 has no ops wheel). On CUDA
+the ops library must import or the run is refused instead of silently falling
+back to the slow generic path.
+
 ## Run it
 
 ### Command line

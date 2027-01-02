@@ -199,6 +199,7 @@ class MliportApp(App):
             "dpa_inference": None,
             "grace_runtime": None,
             "hyff_engine": None,
+            "accelerator": None,
             "output_dir": "./results",
             "job_name": None,
             # OPT options

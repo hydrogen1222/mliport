@@ -49,6 +49,7 @@ total energies and are only comparable within one model identity.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -124,6 +125,7 @@ control keys apply here as they do for optimization and MD.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -200,6 +202,7 @@ control keys apply here as they do for optimization and MD.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -288,6 +291,7 @@ thermostat named in the "Applies when" column; the NPT keys only apply to
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -392,6 +396,7 @@ switches that would silently drop a mandatory record.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -500,6 +505,7 @@ executes it through the same code path as `mliport confsearch run`.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
@@ -631,6 +637,7 @@ batch subcommand.
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
 | `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
 | `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |

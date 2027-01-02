@@ -25,6 +25,15 @@ SevenNet 与 UMA 共用 `.venv`。安装其中任一引擎都会把 mliport 和�
 |---|---|---|---|---|---|
 <!-- END GENERATED -->
 
+## 可选的 cuEquivariance 加速
+
+`ACCELERATOR = cueq`（`--accelerator cueq`）会为 SevenNet 设置
+`enable_cueq=True`。cuEquivariance 默认不安装；缺少包时的报错会给出使用环境
+`mliport-constraints.txt` 固定的确切 `uv pip install` 命令
+（`cuequivariance==0.6.1`、`cuequivariance-torch==0.6.1`、
+`cuequivariance-ops-torch-cu12==0.6.1`；Python 3.13 没有 ops wheel）。在 CUDA 上
+ops 库必须能导入；mliport 会直接拒绝而不是使用慢速通用回退。
+
 ## 模型与任务
 
 - 单任务检查点（例如 `checkpoint_7net_nano_5.5.pth`）不使用 `HEAD`。给单任务

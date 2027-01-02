@@ -200,6 +200,7 @@ def incar_text_for(
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
+    accelerator: str | None = None,
     device: str | None = None,
 ) -> str:
     """The template for ``calc_type`` with the chosen model filled in.
@@ -258,6 +259,8 @@ def incar_text_for(
                 lines.append(f"GRACE_RUNTIME = {grace_runtime}")
             if engine == "hyff" and hyff_engine:
                 lines.append(f"HYFF_ENGINE = {hyff_engine}")
+            if engine in {"mace", "sevennet"} and accelerator:
+                lines.append(f"ACCELERATOR = {accelerator}")
             if head and not template_has_active_head:
                 lines.append(f"HEAD = {head.strip()}")
             continue
@@ -301,6 +304,7 @@ def create_task_folder(
     dpa_inference: str | None = None,
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
+    accelerator: str | None = None,
     device: str | None = None,
     overwrite: bool = False,
 ) -> TaskFolder:
@@ -365,6 +369,7 @@ def create_task_folder(
         dpa_inference=dpa_inference,
         grace_runtime=grace_runtime,
         hyff_engine=hyff_engine,
+        accelerator=accelerator,
         device=device,
     )
     structure_copy = folder / target_name

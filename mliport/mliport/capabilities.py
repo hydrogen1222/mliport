@@ -29,6 +29,7 @@ IDENTITY_KEYS = (
     "grace_runtime",
     "hyff_engine",
     "hyff_json_sha256",
+    "accelerator",
     "checkpoint_tensors_verified",
     "compile_enabled",
     "actual_device_type",
