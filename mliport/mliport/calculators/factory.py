@@ -166,6 +166,7 @@ class CalculatorFactory:
             d3_xc=kwargs.get("d3_xc"),
             d3_damping=kwargs.get("d3_damping"),
             d3_cutoff=kwargs.get("d3_cutoff"),
+            head=kwargs.get("head"),
         )
 
         if m_type in UMA_ALIASES:

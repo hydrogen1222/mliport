@@ -21,6 +21,7 @@ IDENTITY_KEYS = (
     "framework_versions",
     "task",
     "head_effective",
+    "charge_spin",
     "dtype_effective",
     "inference_mode",
     "dpa_runtime",

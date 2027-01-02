@@ -203,8 +203,9 @@ def test_verified_platforms_match_real_hardware() -> None:
 def test_dpa4_runtime_installs_matching_torch_and_so3_dependencies():
     """A DPA4 plan must carry architecture code and its optional runtime deps."""
     backend = BACKENDS["dpa"]
-    assert backend.version == "3.2.1.dev63+g0edeaef56"
-    assert backend.source_url.endswith("0edeaef5617e9878edeb2346bf37bb6a035a4f51")
+    assert backend.version == "3.2.1"
+    assert backend.source_url is None
+    assert backend.build_packages == ()
     assert backend.upstream_constraint == "torch==2.11.0"
     assert {p.framework_version for p in backend.arch_profiles.values()} == {"2.11.0"}
     assert "e3nn==0.6.0" in backend.install_packages()

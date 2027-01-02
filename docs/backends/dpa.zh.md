@@ -22,25 +22,29 @@ DPA 模型通过 `deepmd-kit` 加载。很多 DPA 模型是多任务模型，带
 <!-- BEGIN GENERATED: environment -->
 | 环境 | Python | 运行时 |
 |---|---|---|
-| `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit @ git+https://github.com/deepmodeling/deepmd-kit.git@0edeaef5617e9878edeb2346bf37bb6a035a4f51` (torch 2.11.0) |
+| `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
 
 ```bash
 ./scripts/install_mliport.sh --engines dpa --device auto
 ```
 <!-- END GENERATED -->
 
-安装器固定上游提交 `0edeaef5617e9878edeb2346bf37bb6a035a4f51`（包版本
-`3.2.1.dev63+g0edeaef56`）与 PyTorch 2.11.0。已发布的 3.2.0 wheel 能加载
-DPA4-Neo，但不支持这些 DPA4C 检查点的 `gaussian/fix` 径向基。固定源码包含
-上游对此基函数的实现；mliport 不改写检查点的设置或权重。
+安装器固定 PyPI 上的 `deepmd-kit==3.2.1` 与 PyTorch 2.11.0，不需要源码构建、Git
+访问或 C++ 编译工具链。V100 使用带 `sm_70` 内核的 `2.11.0+cu126` wheel。运行时还需要
+e3nn、vesin/vesin-torch 和 mpich。`.venv-dpa-legacy` 仍固定 deepmd-kit 3.0.0b3，
+用于 DPA-2 检查点。
 
-此安装路径需要 Git 和 C++ 编译工具链。使用 CUDA PyTorch 时，先配置 CUDA Toolkit
-（设置 `CUDA_HOME` 或 `CUDA_PATH`，并把 `nvcc` 放入 `PATH`）。安装器将显式工具包路径
-传给 CMake，使用选定的 PyTorch 构建，并关闭此环境中的 TensorFlow。V100 使用带
-`sm_70` 内核的 `2.11.0+cu126` wheel。运行时还需要 e3nn、vesin/vesin-torch 和 mpich。
+### DPA-4.5 与中性单重态输入
 
-依赖包继续使用选定的镜像，固定源码需要访问 GitHub。离线安装从本地 `packages/`
-目录读取版本完全一致的预构建 wheel，不访问 GitHub。
+DPA-4.5 可在 deepmd-kit 3.2.1 下加载，提供 `Domains_Cluster`、`MPGen_OpenCSP`、
+`ODAC23`、`Alex2D`、`Omat24`、`OC20M`、`OC22`、`OMol25` 和 `MatPES`（r²SCAN）
+这些 head，权重许可为 CC-BY-NC-4.0。它的总能零点与 DPA4-Neo 不同：在 50 原子的
+LGPS 晶胞上，DPA-4.5-Mini `Omat24` 的能量比 DPA4-Neo 高约 19.3 eV，五种几何构型
+下偏移保持在 19.29–19.33 eV。不要在不同 DPA head 或不同代模型之间比较或混用
+绝对能量。本轮 DPA-4.5 只支持中性单重态：`atoms.info["charge_spin"]` 不是
+`[0, 1]` 的结构会被拒绝，非中性的 `--charge`/`--spin` 会被拒绝，运行记录
+`charge_spin: [0, 1]`。对 `OMol25` 与 `ODAC23` 这两个训练参考本身已含色散修正的
+head，`--d3` 会被拒绝。
 
 ## 固定的 profile
 
@@ -74,7 +78,9 @@ bin/mliport-dpa sp structure.cif --model-type dpa --task bulk --device cuda:0 \
 DeePMD 根据检查点参数的命名选择常规 PyTorch 或 PyTorch-exportable 求值器。
 mliport 记录实际求值器、GPU 身份与参数精度，并对照选定分支核验 `.pt` 张量，
 拒绝部分加载或训练张量发生变化。固定上游对 DPA4C 整数索引缓存的重建、
-无桥接非自旋模型的描述符版本迁移，单独记录在 `checkpoint_migrations` 中。
+无桥接非自旋模型从 1.1 到 1.5（按 1.5 加载）的描述符版本迁移，以及推导得到的
+`emask.type_mask` 缓冲区（仅当排除列表为空且全为 1 时忽略），单独记录在
+`checkpoint_migrations` 中。
 
 ## 可信训练 checkpoint 的兼容转换
 

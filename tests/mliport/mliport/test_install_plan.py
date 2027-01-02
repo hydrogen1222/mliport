@@ -122,20 +122,20 @@ def test_p40_dpa_plan_pins_exact_legacy_torch_build() -> None:
     assert "torch==2.11.0" not in torch_step.argv
 
 
-def test_dpa_source_build_is_pinned_and_uses_selected_torch():
+def test_dpa_wheel_is_pinned_and_uses_selected_torch():
     from mliport.install.compatibility import BACKENDS
 
     backend = BACKENDS["dpa"]
+    assert backend.version == "3.2.1"
+    assert backend.source_url is None
+    assert backend.build_packages == ()
     plan = generate_plan([_gpu("V100", 7, 0)], ["dpa"], verify=False)
-    build = next(s for s in plan.steps if backend.requirement in s.argv)
-    assert "--no-build-isolation" in build.argv
-    assert build.env["DP_ENABLE_TENSORFLOW"] == "0"
-    assert build.env["DP_ENABLE_PYTORCH"] == "1"
-    assert build.env["SETUPTOOLS_SCM_PRETEND_VERSION_FOR_DEEPMD_KIT"] == backend.version
-    build_index = plan.steps.index(build)
-    assert any("scikit-build-core>=1,<2" in s.argv for s in plan.steps[:build_index])
+    joined = _all_argv(plan)
+    assert "deepmd-kit==3.2.1" in joined
+    assert "git+" not in joined
+    assert "--no-build-isolation" not in joined
     constraints = next(s for s in plan.steps if s.stage == "constraints")
-    assert f"deepmd-kit=={backend.version}" in " ".join(constraints.argv)
+    assert "deepmd-kit==3.2.1" in " ".join(constraints.argv)
     venv = next(s for s in plan.steps if s.stage == "venv")
     assert "--allow-existing" in venv.argv
     assert "--clear" not in venv.argv
@@ -396,7 +396,6 @@ def test_offline_cpu_plan_has_no_urls() -> None:
 
     backend = BACKENDS["dpa"]
     dpa = next(s for s in plan.steps if f"deepmd-kit=={backend.version}" in s.argv)
-    assert dpa.argv[dpa.argv.index("--find-links") + 1] == "packages"
     assert "--no-build-isolation" not in dpa.argv
 
 

@@ -97,7 +97,7 @@ def test_doctor_with_nonexistent_model_fails_closed(monkeypatch):
 def test_inventory_never_imports_optional_backends(monkeypatch):
     _controlled_environment(
         monkeypatch,
-        **{"deepmd-kit": "3.2.1.dev63+g0edeaef56", "tensorpotential": "0.6.0"},
+        **{"deepmd-kit": "3.2.1", "tensorpotential": "0.6.0"},
     )
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
 
@@ -139,7 +139,7 @@ def test_cpu_target_does_not_require_cuda(monkeypatch):
 
 
 def test_dpa_pb_model_selects_tensorflow_runtime_probe(monkeypatch, tmp_path):
-    _controlled_environment(monkeypatch, **{"deepmd-kit": "3.2.1.dev63+g0edeaef56"})
+    _controlled_environment(monkeypatch, **{"deepmd-kit": "3.2.1"})
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
     model = tmp_path / "legacy.pb"
     model.write_bytes(b"placeholder")
@@ -177,7 +177,7 @@ def test_dpa_pb_model_selects_tensorflow_runtime_probe(monkeypatch, tmp_path):
 
 
 def test_model_probe_requires_explicit_task(monkeypatch, tmp_path):
-    _controlled_environment(monkeypatch, **{"deepmd-kit": "3.2.1.dev63+g0edeaef56"})
+    _controlled_environment(monkeypatch, **{"deepmd-kit": "3.2.1"})
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
     monkeypatch.setattr(
         "mliport.doctor._runtime_probe",
@@ -348,7 +348,7 @@ def test_doctor_p40_dpa_recommends_exact_deepmd_cu126_build(monkeypatch):
 
     _controlled_environment(
         monkeypatch,
-        **{"deepmd-kit": "3.2.1.dev63+g0edeaef56", "torch": "2.11.0+cu128"},
+        **{"deepmd-kit": "3.2.1", "torch": "2.11.0+cu128"},
     )
     monkeypatch.setattr(
         "mliport.doctor.detect_gpus",
@@ -405,9 +405,7 @@ def test_doctor_falls_back_to_nvidia_smi_when_container_reports_zero_vram(
 
 
 def test_backend_import_failure_is_not_reported_as_installed_runtime(monkeypatch):
-    _controlled_environment(
-        monkeypatch, **{"deepmd-kit": "3.2.1.dev63+g0edeaef56", "torch": "2.11.0"}
-    )
+    _controlled_environment(monkeypatch, **{"deepmd-kit": "3.2.1", "torch": "2.11.0"})
     monkeypatch.setattr("mliport.doctor.detect_gpus", lambda: None)
     monkeypatch.setattr(
         "mliport.doctor._runtime_probe",

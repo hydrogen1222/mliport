@@ -63,6 +63,7 @@ def normalize_d3_options(
     d3_xc: Any = None,
     d3_damping: Any = None,
     d3_cutoff: Any = None,
+    head: Any = None,
 ) -> dict[str, Any] | None:
     """Validate the D3 request and return the effective settings or ``None``.
 
@@ -122,6 +123,15 @@ def normalize_d3_options(
             "verified evidence that a NEP model (which may already include a "
             "van der Waals term) plus a D3 correction avoids double-counting "
             "dispersion."
+        )
+    if (
+        model_type == "dpa"
+        and head is not None
+        and str(head).strip().lower() in {"omol25", "odac23"}
+    ):
+        raise ValueError(
+            f"DFT-D3 is not allowed for DPA head {str(head)!r}: its reference "
+            "already contains dispersion; adding D3 would double count it."
         )
     if not xc:
         raise ValueError("d3_xc must name the model's reference functional.")

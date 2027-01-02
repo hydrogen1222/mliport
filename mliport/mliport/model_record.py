@@ -197,6 +197,7 @@ def build_model_record(
         "task": resolved.task,
         "head_requested": head_requested,
         "head_effective": head_effective,
+        "charge_spin": info.get("charge_spin"),
         "dtype_requested": dtype_requested,
         "dtype_effective": dtype_effective,
         # DFT-D3 (or any other dispersion correction) is part of the model

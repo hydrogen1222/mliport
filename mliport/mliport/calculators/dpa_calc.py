@@ -110,8 +110,7 @@ def dpa_runtime_problems(runtime: str, deepmd_version: str | None) -> list[str]:
     """
     if runtime not in DPA_RUNTIMES:
         return [
-            f"Unknown DPA_RUNTIME {runtime!r}; choose from "
-            f"{', '.join(DPA_RUNTIMES)}."
+            f"Unknown DPA_RUNTIME {runtime!r}; choose from {', '.join(DPA_RUNTIMES)}."
         ]
     if deepmd_version is None:
         if runtime == "legacy":
@@ -183,6 +182,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         self._model_precision: list[str] = []
         self._checkpoint_tensors_verified = False
         self._checkpoint_migrations: list[str] = []
+        self._charge_spin_model = False
         self._calculator: Calculator | None = None
 
         if not self.model_path.exists():
@@ -261,7 +261,9 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 self._model_precision = []
                 self._checkpoint_tensors_verified = False
                 self._checkpoint_migrations = []
+                self._charge_spin_model = False
                 raise
+            self._guard_charge_spin(calculator)
             # Publish only after inspection succeeds. A failed load must not
             # turn a retry into access to an unvalidated task/head.
             self._calculator = calculator
@@ -357,6 +359,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         if not isinstance(branches, dict) or not branches:
             self._active_head = None
             self._model_precision = _deepmd_precisions(model_def)
+            self._charge_spin_model = _charge_spin_embedding(model_def)
             return
 
         self._available_heads = list(branches)
@@ -394,6 +397,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         self._active_head = matches[0]
         selected = branches[self._active_head]
         self._model_precision = _deepmd_precisions(selected)
+        self._charge_spin_model = _charge_spin_embedding(selected)
 
     @staticmethod
     def _torch_model(calculator):
@@ -458,6 +462,28 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                         raise RuntimeError(f"Invalid DPA4C integer cache: {name}")
                     del expected[name]
                     self._checkpoint_migrations.append(f"upstream rebuilt {name}")
+        # DeepMD 3.2.1 exposes ``emask.type_mask`` buffers derived from the
+        # exclusion list rather than from checkpoint state. Ignore a missing
+        # checkpoint key only when that key ends in ``emask.type_mask``, the
+        # model declares no exclusions, and the runtime buffer is all ones.
+        exclude_types = descriptor.get("exclude_types")
+        exclusions_empty = exclude_types in (None, [], (), {})
+        if exclusions_empty:
+            for extra_name in sorted(set(actual) - set(expected)):
+                if not extra_name.endswith("emask.type_mask"):
+                    continue
+                buffer = actual[extra_name]
+                all_ones = False
+                if isinstance(buffer, torch.Tensor):
+                    if buffer.dtype == torch.bool:
+                        all_ones = bool(buffer.all())
+                    else:
+                        all_ones = bool(torch.all(buffer == 1))
+                if all_ones:
+                    del actual[extra_name]
+                    self._checkpoint_migrations.append(
+                        f"upstream derived {extra_name} (all ones, no exclusions)"
+                    )
         if not expected or expected.keys() != actual.keys():
             missing = sorted(actual.keys() - expected.keys())[:8]
             unused = sorted(expected.keys() - actual.keys())[:8]
@@ -469,9 +495,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         widened: dict[str, list[str]] = {}
         for name, source in expected.items():
             loaded = actual[name]
-            # Upstream SeZM's documented unbridged, non-spin 1.1/1.2 -> 1.3
-            # migration changes only the schema marker. All other tensors
-            # must still compare exactly. Do not extend this to spin/bridging.
+            # Upstream's documented unbridged, non-spin DPA4 migration changes
+            # only the schema marker: records from 1.1 on need no parameter
+            # transformation and deepmd-kit 3.2.1 loads them as 1.5. All other
+            # tensors must still compare exactly; never extend this to spin or
+            # bridged descriptors.
             if (
                 name == "atomic_model.descriptor.version_tensor"
                 and descriptor.get("type") in {"dpa4", "sezm"}
@@ -481,11 +509,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 and descriptor.get("inner_clamp_f_inner") is None
                 and source.numel() == loaded.numel() == 1
                 and source.dtype == loaded.dtype == torch.float64
-                and float(source) in {1.1, 1.2}
-                and float(loaded) == 1.3
+                and 1.1 <= float(source) < 1.5
+                and float(loaded) == 1.5
             ):
                 self._checkpoint_migrations.append(
-                    f"upstream unbridged descriptor version {float(source)} -> 1.3"
+                    f"upstream unbridged descriptor version {float(source)} -> 1.5"
                 )
                 continue
             note = tensor_load_verdict(name, source, loaded.detach().cpu())
@@ -501,6 +529,54 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 f"{', …' if len(names) > 4 else ''})"
             )
         self._checkpoint_tensors_verified = True
+
+    def _guard_charge_spin(self, calculator) -> None:
+        """DPA-4.5 is a neutral singlet only in this round.
+
+        Refuse a structure whose ``atoms.info["charge_spin"]`` is not
+        ``[0, 1]`` and refuse non-neutral ``--charge``/``--spin``; record the
+        effective ``charge_spin`` for provenance.
+        """
+        if not self._charge_spin_model:
+            return
+        calculate = getattr(calculator, "calculate", None)
+        if not callable(calculate):
+            return
+
+        def checked(atoms=None, *args, **kwargs):
+            target = atoms if atoms is not None else getattr(calculator, "atoms", None)
+            if target is not None:
+                info = getattr(target, "info", {})
+                state = info.get("charge_spin")
+                if state is not None:
+                    try:
+                        values = [float(value) for value in state]
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(
+                            "DPA-4.5 requires atoms.info['charge_spin'] to be "
+                            f"[0, 1]; got {state!r}."
+                        ) from exc
+                    if values != [0.0, 1.0]:
+                        raise ValueError(
+                            "DPA-4.5 is a neutral singlet only in this round: "
+                            f"atoms.info['charge_spin']={state!r} is not [0, 1]."
+                        )
+                charge = info.get("charge")
+                if charge not in (None, 0, 0.0):
+                    raise ValueError(
+                        "DPA-4.5 is a neutral singlet only in this round: "
+                        f"non-neutral charge {charge!r} is refused."
+                    )
+                spin = info.get("spin")
+                if spin not in (None, 1, 1.0):
+                    raise ValueError(
+                        "DPA-4.5 is a neutral singlet only in this round: "
+                        f"non-singlet spin multiplicity {spin!r} is refused."
+                    )
+                info["charge_spin"] = [0, 1]
+            return calculate(target, *args, **kwargs)
+
+        calculator.calculate = checked
 
     def _apply_device_env(self) -> None:
         """Validate process isolation; never reinterpret a visible ordinal."""
@@ -603,6 +679,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
             "declared_model_precision": list(self._model_precision),
             "checkpoint_tensors_verified": self._checkpoint_tensors_verified,
             "checkpoint_migrations": list(self._checkpoint_migrations),
+            "charge_spin": [0, 1] if self._charge_spin_model else None,
             "deepmd_evaluator": type(evaluator).__module__,
             "implemented_properties": self.implemented_properties,
             "has_stress": self.has_stress,
@@ -626,3 +703,15 @@ def _deepmd_precisions(model_def: dict) -> list[str]:
 
     visit(model_def)
     return sorted(values)
+
+
+def _charge_spin_embedding(selected: dict) -> bool:
+    """Whether the selected DPA branch reads ``atoms.info["charge_spin"]``."""
+    if not isinstance(selected, dict):
+        return False
+    descriptor = selected.get("descriptor", {})
+    if not isinstance(descriptor, dict):
+        return False
+    return bool(descriptor.get("add_chg_spin_ebd")) or (
+        descriptor.get("default_chg_spin") is not None
+    )

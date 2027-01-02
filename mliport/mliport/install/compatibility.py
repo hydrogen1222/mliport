@@ -492,7 +492,7 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="dpa",
         label="DPA (DeepMD-kit)",
         distribution="deepmd-kit",
-        version="3.2.1.dev63+g0edeaef56",
+        version="3.2.1",
         framework="torch",
         upstream_constraint="torch==2.11.0",
         requires_python=SpecifierSet(">=3.10"),
@@ -506,28 +506,6 @@ BACKENDS: dict[str, BackendSpec] = {
             "vesin-torch==0.6.2",
             "mpich>=5.0,<6",
         ),
-        # The released 3.2.0 wheel rejects the gaussian/fix basis in the
-        # published DPA4C checkpoints. Use the upstream implementation of
-        # that basis, with an immutable source and metadata version.
-        source_url=(
-            "git+https://github.com/deepmodeling/deepmd-kit.git@"
-            "0edeaef5617e9878edeb2346bf37bb6a035a4f51"
-        ),
-        build_packages=(
-            "scikit-build-core>=1,<2",
-            "setuptools-scm>=8,<11",
-            "hatch-fancy-pypi-readme>=22.1,<26",
-            "dependency-groups>=1,<2",
-            "cmake>=3.24,<5",
-            "ninja>=1.11,<2",
-        ),
-        build_env={
-            "DP_ENABLE_TENSORFLOW": "0",
-            "DP_ENABLE_PYTORCH": "1",
-            "DP_VARIANT": "cpu",
-            "CMAKE_BUILD_PARALLEL_LEVEL": "4",
-            "SETUPTOOLS_SCM_PRETEND_VERSION_FOR_DEEPMD_KIT": "3.2.1.dev63+g0edeaef56",
-        },
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.11.0",

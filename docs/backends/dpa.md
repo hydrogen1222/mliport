@@ -27,29 +27,31 @@ mean: you pass it explicitly as the head, or the run fails closed.
 <!-- BEGIN GENERATED: environment -->
 | Environment | Python | Runtime stack |
 |---|---|---|
-| `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit @ git+https://github.com/deepmodeling/deepmd-kit.git@0edeaef5617e9878edeb2346bf37bb6a035a4f51` (torch 2.11.0) |
+| `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
 
 ```bash
 ./scripts/install_mliport.sh --engines dpa --device auto
 ```
 <!-- END GENERATED -->
 
-The installer pins upstream commit `0edeaef5617e9878edeb2346bf37bb6a035a4f51`
-(package version `3.2.1.dev63+g0edeaef56`) and PyTorch 2.11.0. The released
-3.2.0 wheel loads DPA4-Neo but rejects the `gaussian/fix` basis in these DPA4C
-checkpoints. The pinned source contains the upstream implementation of this
-basis; mliport does not rewrite checkpoint settings or weights.
+The installer pins `deepmd-kit==3.2.1` from PyPI and PyTorch 2.11.0; it needs
+no source build, Git access or C++ toolchain. V100 uses the `2.11.0+cu126` wheel
+with `sm_70` kernels. Runtime dependencies include e3nn, vesin/vesin-torch and
+mpich. `.venv-dpa-legacy` keeps deepmd-kit 3.0.0b3 for DPA-2 checkpoints.
 
-This route needs Git and a C++ build toolchain. With CUDA PyTorch, configure
-the CUDA Toolkit before installing (set `CUDA_HOME` or `CUDA_PATH` and put
-`nvcc` on `PATH`). The installer forwards that explicit toolkit location to
-CMake, builds against the selected PyTorch, and disables TensorFlow in this
-environment. V100 uses the `2.11.0+cu126` wheel with `sm_70` kernels. Runtime
-dependencies include e3nn, vesin/vesin-torch and mpich.
+### DPA-4.5 and neutral singlet inputs
 
-Package mirrors still supply dependencies, but the pinned source requires
-GitHub access. Offline installation takes a prebuilt wheel of the exact pinned
-version from the local `packages/` directory; it never contacts GitHub.
+DPA-4.5 loads with deepmd-kit 3.2.1 and offers the heads `Domains_Cluster`,
+`MPGen_OpenCSP`, `ODAC23`, `Alex2D`, `Omat24`, `OC20M`, `OC22`, `OMol25` and
+`MatPES` (r²SCAN). Its weights are CC-BY-NC-4.0. Its total-energy zero differs
+from DPA4-Neo: on the 50-atom LGPS cell the DPA-4.5-Mini `Omat24` energy is
+about 19.3 eV above DPA4-Neo, with a 19.29–19.33 eV offset across five
+geometries. Do not compare or mix absolute energies between different DPA heads
+or model generations. DPA-4.5 is a neutral singlet only in this round:
+structures whose `atoms.info["charge_spin"]` is not `[0, 1]` are refused,
+non-neutral `--charge`/`--spin` are refused, and the run records
+`charge_spin: [0, 1]`. `--d3` is refused for the `OMol25` and `ODAC23` heads,
+whose training references already contain dispersion.
 
 ## Pinned profiles
 
@@ -85,8 +87,10 @@ DeePMD selects its regular PyTorch or PyTorch-exportable evaluator from the
 checkpoint's parameter dialect. mliport records the evaluator, actual GPU
 identity and parameter dtype. It checks loaded `.pt` tensors against the
 selected checkpoint head and rejects partial loads or changed learned tensors.
-The pinned upstream's rebuilding of DPA4C integer gather caches and its
-unbridged non-spin descriptor-version migration are recorded separately in
+The pinned upstream's rebuilding of DPA4C integer gather caches, its
+unbridged non-spin descriptor-version migration of records from 1.1 up to
+1.5 (loaded as 1.5), and derived `emask.type_mask` buffers (ignored only when
+the exclusion list is empty and every entry is one) are recorded separately in
 `checkpoint_migrations`.
 
 ## Trusted training checkpoint compatibility
