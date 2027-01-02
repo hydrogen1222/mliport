@@ -62,6 +62,7 @@ def _install_fake_hyff(monkeypatch, *, fast_energy_offset=0.0, record=None):
     package = types.ModuleType("hyff")
     monkeypatch.setitem(sys.modules, "hyff", package)
     monkeypatch.setitem(sys.modules, "hyff.calculator", module)
+    monkeypatch.setattr(HyFFCalculatorWrapper, "_apply_device_env", lambda self: None)
     return record if record is not None else []
 
 

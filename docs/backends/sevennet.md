@@ -82,5 +82,13 @@ TASK = bulk
 # HEAD = mpa
 ```
 
+## Licence
+
+- **Upstream code:** `sevenn` is MIT-licensed (repository `LICENSE`, read
+  2027-01-01).
+- **Model weights:** distributed by the upstream SevenNet releases; no separate
+  weights licence is stated beyond the repository MIT licence as read on
+  2027-01-01.
+
 mliport is MIT-licensed. The upstream software and model must be cited
 separately; see [Citations](../citations.md).

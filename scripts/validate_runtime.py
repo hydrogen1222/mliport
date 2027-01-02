@@ -344,7 +344,13 @@ def main(argv: list[str] | None = None) -> None:
             **({"grace_runtime": args.grace_runtime} if args.grace_runtime else {}),
         },
     }[args.backend]
-    framework = "tensorflow" if args.backend == "grace" else "torch"
+    framework = (
+        "grace-runtime"
+        if args.backend == "grace" and args.grace_runtime == "kokkos"
+        else "tensorflow"
+        if args.backend == "grace"
+        else "torch"
+    )
     try:
         commit = subprocess.run(
             ["git", "rev-parse", "HEAD"],

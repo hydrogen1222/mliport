@@ -9,11 +9,12 @@ Answers to common questions and worked examples for recurring tasks.
 Python **3.10 through 3.13** on **Linux** and **WSL2**. macOS is not
 supported. GPU acceleration requires an NVIDIA GPU with a working CUDA driver.
 
-### Do I need to install all five backends?
+### Do I need to install all seven backends?
 
-No. Install only the backends you plan to use. Each backend lives in its own
-Python virtual environment, so they do not interfere with each other. The
-installer creates one environment per `--engines` argument:
+No. Install only the backends you plan to use. Most backends live in their own
+Python virtual environment; UMA and SevenNet share `.venv`, and MACE and HyFF
+share `.venv-mace`, with a union of pins in one constraints file. The installer
+creates one environment per group of engines:
 
 ```bash
 # Just MACE
@@ -64,21 +65,24 @@ It depends on your use case:
 | Scenario | Recommended backend |
 |---|---|
 | General-purpose bulk materials | MACE (OMAT-0) or UMA |
-| Molecules and molecular systems | UMA (`--task omol`) or MACE (`--task omol`) |
+| Molecules and molecular systems | UMA (`--task omol`); MACE only takes `--task bulk`/`molecule` (MACE-OMOL models are refused) |
 | Custom system-specific potential | NEP (train your own `nep.txt`) |
 | Need TensorFlow ecosystem | GRACE |
 | DeePMD ecosystem / multi-task | DPA |
 
-All five backends support all workflow types (single point, optimization, MD,
-NEB, configuration search). The main differences are in the models available,
-licensing terms, and ecosystem compatibility.
+All ASE-backed runtimes support single point, optimization, MD, NEB and
+configuration search (subject to each model's task/form and options). The
+native GPUMD NEP runtime supports only single point, optimization and MD; NEB,
+batch and configuration search require `NEP_RUNTIME=ase`. See
+[Backends](backends/index.md) for the detailed comparison and licensing terms.
 
 See [Backends](backends/index.md) for a detailed comparison.
 
 ### Where do I download model files?
 
-mliport never downloads or bundles model weights. You fetch them from each
-project's release page. The [Models](models.md) page lists all known
+mliport never downloads or bundles model weights (HyFF weights are fetched by
+upstream `hyff download`, never by mliport). You fetch them from each project's
+release page. The [Models](models.md) page lists all known
 checkpoints with download links, SHA-256 hashes, and license terms.
 
 ### What does `--task` do?

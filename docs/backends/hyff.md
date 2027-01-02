@@ -93,9 +93,10 @@ TASK = bulk
 
 ## Licence
 
-Upstream `hyff` code and the `hyff-v0.2.0` model weights are published under the
-Apache-2.0 licence as read from the upstream repository/release page on
-2027-01-01.
+- **Upstream code:** `hyff` is Apache-2.0 (from `AI4Science/hyff/pyproject.toml`
+  and the repository licence, read 2027-01-01).
+- **Model weights:** the `hyff-v0.2.0` release assets follow the repository
+  licence notice (Apache-2.0; read 2027-01-01).
 
 mliport is MIT-licensed. The upstream software and model must be cited
 separately; see [Citations](../citations.md).

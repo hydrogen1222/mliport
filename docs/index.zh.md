@@ -13,7 +13,7 @@ mliport **不是**模型、不是训练器、也不是 DFT 代码。输出文件
 
 ## 设计理念
 
-**一套流程，五个后端。**
+**一套流程，七个后端。**
 同一组命令 `mliport sp`、`mliport opt`、`mliport md`、`mliport neb` 对所有后端通用。
 切换模型只需改 `--model-type` 和 `--model`，其余不变。这让你很容易在同一个结构上比较
 不同后端的结果，或者用新模型重跑已有的计算设置。
@@ -37,11 +37,11 @@ Arrhenius 拟合 — 在轨迹太短无法得到可靠结果时，会报告明�
 | 功能 | 说明 |
 |---|---|
 | 统一工作流 | 单点、结构优化（固定/可变晶胞）、NVE/NVT/NPT 分子动力学、NEB/CI-NEB、构型搜索、批量、任务队列 |
-| 五个后端 | MACE、DPA (DeepPotential)、GRACE、UMA (Meta)、NEP (GPUMD) |
+| 七个后端 | MACE、DPA (DeepPotential)、GRACE、UMA (Meta)、SevenNet、HyFF、NEP (GPUMD) |
 | VASP 兼容输出 | `OUTCAR`、`OSZICAR`、`CONTCAR`、`XDATCAR` — 任何能读 VASP 文件的工具都能用 |
 | INCAR 风格输入 | 写一个 `INCAR.mliport` 文件，用熟悉的 VASP 式语法；`mliport run` 一键运行 |
 | 严格配置 | 不认识的键、跨后端的键、类型不匹配都是错误，不是警告 |
-| NPT 分子动力学 | ASE 后端（MACE、DPA、GRACE、UMA）支持各向同性 MTK NPT 系综 |
+| NPT 分子动力学 | ASE 后端（MACE、DPA、GRACE、UMA、SevenNet、HyFF）支持各向同性 MTK NPT 系综 |
 | DFT-D3 色散校正 | 所有后端均可选用 DFT-D3 校正 |
 | 轨迹分析 | MSD、扩散系数、电导率、RDF、VACF、振动谱、密度、GEMDAT、Arrhenius |
 | Python API | 六个函数（`run_single_point`、`run_optimization`、`run_md`、`run_neb`、`run_confsearch`、`calculate_energy`）用于脚本集成 |

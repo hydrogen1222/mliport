@@ -8,20 +8,30 @@ and other low-level packages. When two backends need *different* versions of the
 library (MACE wants PyTorch 2.8, DPA needs 2.11, GRACE runs on TensorFlow), putting
 them in one environment creates unsolvable version conflicts.
 
-mliport solves this by building **one virtual environment per backend**. Each
-environment contains mliport itself plus that backend's stack, and the `mliport`
-command inside it can only call that backend. This keeps every dependency chain clean
-and every run reproducible.
+mliport groups backends into **one virtual environment per compatible stack** (six
+environments for seven backends). Each environment contains mliport itself plus its
+owners' stacks; where two engines share it, the installer writes the union of both
+owners' pins into one constraints file so installing one now cannot move the other's
+versions later. Each `mliport` command inside an environment can call that
+environment's engines. This keeps every dependency chain clean and every run
+reproducible.
 
 | Backend | Environment | What it can run |
 |---|---|---|
-| UMA (FAIRChem) | `.venv` | UMA checkpoints only |
-| MACE | `.venv-mace` | MACE checkpoints only |
+| UMA (FAIRChem) | `.venv` | UMA and SevenNet (shared) |
+| SevenNet | `.venv` | UMA and SevenNet (shared) |
+| MACE | `.venv-mace` | MACE and HyFF (shared) |
+| HyFF | `.venv-mace` | MACE and HyFF (shared) |
 | DPA (DeePMD-kit) | `.venv-dpa` | DPA checkpoints only |
-| GRACE | `.venv-grace` | GRACE checkpoints only |
+| GRACE | `.venv-grace` | GRACE SavedModel or `.npz` (TensorFlow / grace-runtime) |
 | NEP (Calorine / GPUMD) | `.venv-nep` | NEP potentials only |
 
 You only need the backends you use. If you only work with MACE, install only MACE.
+To add HyFF later, run `--engines hyff`: it joins the existing `.venv-mace` without
+reinstalling MACE (or `--engines mace hyff` to install both). `--clean` on a shared
+environment must name every owner (`--clean --engines mace hyff`); naming only one
+is refused with the exact rebuild command. SevenNet joins `.venv` the same way with
+UMA.
 
 ## Prerequisites
 

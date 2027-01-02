@@ -112,45 +112,48 @@ class NewTaskScreen(Screen):
                 allow_blank=True,
                 id="wizard-dpa-runtime",
             ),
-            Select(
-                [
-                    ("eager (CLI default)", "eager"),
-                    ("frozen (cached compiled .pt2)", "frozen"),
-                ],
-                prompt="DPA inference (blank = CLI default 'eager')",
-                value=Select.NULL,
-                allow_blank=True,
-                id="wizard-dpa-inference",
-            ),
-            Select(
-                [
-                    ("tensorflow (CLI default)", "tensorflow"),
-                    ("kokkos (.npz via grace-runtime)", "kokkos"),
-                ],
-                prompt="GRACE runtime (blank = CLI default 'tensorflow')",
-                value=Select.NULL,
-                allow_blank=True,
-                id="wizard-grace-runtime",
-            ),
-            Select(
-                [
-                    ("eager (CLI default)", "eager"),
-                    ("fast (CUDA-only compiled)", "fast"),
-                ],
-                prompt="HyFF engine (blank = CLI default 'eager')",
-                value=Select.NULL,
-                allow_blank=True,
-                id="wizard-hyff-engine",
-            ),
-            Select(
-                [
-                    ("none (CLI default)", "none"),
-                    ("cueq (cuEquivariance, optional)", "cueq"),
-                ],
-                prompt="Accelerator for MACE/SevenNet (blank = none)",
-                value=Select.NULL,
-                allow_blank=True,
-                id="wizard-accelerator",
+            Horizontal(
+                Select(
+                    [
+                        ("eager (CLI default)", "eager"),
+                        ("frozen (cached compiled .pt2)", "frozen"),
+                    ],
+                    prompt="DPA inference (default eager)",
+                    value=Select.NULL,
+                    allow_blank=True,
+                    id="wizard-dpa-inference",
+                ),
+                Select(
+                    [
+                        ("tensorflow (CLI default)", "tensorflow"),
+                        ("kokkos (.npz via grace-runtime)", "kokkos"),
+                    ],
+                    prompt="GRACE runtime (default tensorflow)",
+                    value=Select.NULL,
+                    allow_blank=True,
+                    id="wizard-grace-runtime",
+                ),
+                Select(
+                    [
+                        ("eager (CLI default)", "eager"),
+                        ("fast (CUDA-only compiled)", "fast"),
+                    ],
+                    prompt="HyFF engine (default eager)",
+                    value=Select.NULL,
+                    allow_blank=True,
+                    id="wizard-hyff-engine",
+                ),
+                Select(
+                    [
+                        ("none (CLI default)", "none"),
+                        ("cueq (cuEquivariance)", "cueq"),
+                    ],
+                    prompt="Accelerator (MACE/SevenNet, default none)",
+                    value=Select.NULL,
+                    allow_blank=True,
+                    id="wizard-accelerator",
+                ),
+                id="wizard-extra-options",
             ),
             Static("", id="wizard-run-note"),
             Static("", id="wizard-folder-hint"),

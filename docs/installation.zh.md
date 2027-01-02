@@ -4,17 +4,26 @@
 
 机器学习原子间势依赖深度学习框架（PyTorch、TensorFlow、JAX），而这些框架会锁定特定版本的 CUDA 库、NumPy 等底层包。当两个后端需要*不同*版本的同一个库时（MACE 需要 PyTorch 2.8，DPA 需要 2.11，GRACE 运行在 TensorFlow 上），把它们放在同一个环境中会产生无法解决的版本冲突。
 
-mliport 的解决方案是**为每个后端构建独立的虚拟环境**。每个环境包含 mliport 本身以及该后端的依赖栈，其中的 `mliport` 命令只能调用对应的后端。这确保了每条依赖链的清洁和每次运行的可重现性。
+mliport 按兼容的上游栈把后端组织进**虚拟环境**（七个后端共六个环境）。每个环境
+包含 mliport 本身及其所属引擎的依赖；两个引擎共用一个环境时，安装器会把两者的固定
+版本合并写入同一份约束文件，使现在安装其中一个不会在以后移动另一个的版本。环境内的
+`mliport` 命令可以调用该环境的引擎。这确保了每条依赖链的清洁和每次运行的可重现性。
 
 | 后端 | 环境 | 可运行的内容 |
 |---|---|---|
-| UMA (FAIRChem) | `.venv` | 仅 UMA 检查点 |
-| MACE | `.venv-mace` | 仅 MACE 检查点 |
+| UMA (FAIRChem) | `.venv` | UMA 与 SevenNet（共用） |
+| SevenNet | `.venv` | UMA 与 SevenNet（共用） |
+| MACE | `.venv-mace` | MACE 与 HyFF（共用） |
+| HyFF | `.venv-mace` | MACE 与 HyFF（共用） |
 | DPA (DeePMD-kit) | `.venv-dpa` | 仅 DPA 检查点 |
-| GRACE | `.venv-grace` | 仅 GRACE 检查点 |
+| GRACE | `.venv-grace` | GRACE SavedModel 或 `.npz`（TensorFlow / grace-runtime） |
 | NEP (Calorine / GPUMD) | `.venv-nep` | 仅 NEP 势函数 |
 
-你只需要安装自己使用的后端。如果只用 MACE，就只安装 MACE。
+你只需要安装自己使用的后端。如果只用 MACE，就只安装 MACE。以后要加 HyFF，运行
+`--engines hyff` 即可加入已有的 `.venv-mace`，不需要重装 MACE（或用
+`--engines mace hyff` 一起安装）。对共享环境执行 `--clean` 必须列出所有所属引擎
+（`--clean --engines mace hyff`）；只列一个会被拒绝并给出确切的重建命令。SevenNet
+以同样方式用 `--engines sevennet` 加入 UMA 的 `.venv`。
 
 ## 前置条件
 

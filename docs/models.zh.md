@@ -10,9 +10,9 @@ mliport 本身不包含模型。它通过适配器加载别人训练好的势函
 | 拒绝后端表达不了的选项 | 势函数本身有多准 |
 | 确认后端运行环境真的能跑 | 绝对能量标度与各种约定 |
 
-## 五个后端地位相同
+## 七个后端地位相同
 
-`mace`、`dpa`、`grace`、`uma`、`nep` 五个后端地位相同，`fairchem` 是 `uma` 的别名。没有默认
+`mace`、`dpa`、`grace`、`uma`、`sevennet`、`hyff`、`nep` 七个后端地位相同，`fairchem` 是 `uma` 的别名。没有默认
 后端：如果命令行、模型别名和 profile 都没有指定后端，程序会报错停下。
 
 | 后端 | 适配器 | 框架 | 常见模型文件 |
@@ -21,12 +21,15 @@ mliport 本身不包含模型。它通过适配器加载别人训练好的势函
 | DPA | `deepmd-kit` | PyTorch | `.pt` / `.pth` |
 | GRACE | `tensorpotential` | TensorFlow | SavedModel 目录 |
 | UMA | `fairchem-core` | PyTorch | `.pt` |
+| SevenNet | `sevenn` | PyTorch | `.pth` |
+| HyFF | `hyff` | PyTorch | `.safetensors` + `.json` |
 | NEP | `calorine`（ASE）/ 原生 `gpumd` | Python / GPUMD | `nep.txt` |
 
 各后端的模型介绍、固定 profile、精度、head 的含义和已知限制见各自页面：
 [MACE](backends/mace.md)、[DPA](backends/dpa.md)、[GRACE](backends/grace.md)、
-[UMA](backends/uma.md)、[NEP](backends/nep.md)。NEP 需要单独安装，并且必须显式指定
-`NEP_RUNTIME`；表里其余几行只要后端环境装好就能用。
+[UMA](backends/uma.md)、[SevenNet](backends/sevennet.md)、[HyFF](backends/hyff.md)、
+[NEP](backends/nep.md)。NEP 需要单独安装，并且必须显式指定 `NEP_RUNTIME`；表里其余几行
+只要后端环境装好就能用。UMA 与 SevenNet 共用 `.venv`；MACE 与 HyFF 共用 `.venv-mace`。
 
 ## 模型支持状态
 
@@ -63,6 +66,22 @@ mliport 本身不包含模型。它通过适配器加载别人训练好的势函
 | `uma_s_1p2p1_ft_r2scan_omat` | uma | `uma-s-1p2p1-ft-r2scan.pt` | `omat` | 由模型决定 | `verified` | `verified` | 单点、力与 MD 已验证；NEB 被梯度预检拒绝 — [UMA 记录](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6878717708) |
 | `nep89_gpumd` | nep | NEP89 `nep.txt` | — | 由模型决定 | `unsupported` | `verified` | [原生 GPU 运行时证据](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6689717878) |
 | `dpa_sse` | dpa | `SSE-VASP-dpa2.pt`（转换后） | `Default`（DPA-2） | float64 | `verified` | `verified` | 旧运行时，`DPA_RUNTIME=legacy` — [可调用性检查](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888508331)、[参考值](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888125522) |
+| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
+| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
+| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | 单任务 | 由模型决定 | `untested` | `untested` | — |
+| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
+| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
+| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
+| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | 由模型决定 | `untested` | `untested` | 中性单重态 `[0, 1]` |
+| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | 默认 | 由模型决定 | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
+| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | 默认 | 由模型决定 | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
+| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | 单任务 | `float32` | `untested` | `untested` | — |
+| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `untested` | `untested` | — |
+| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `untested` | `untested` | — |
+| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | 材料 | `float32` | `untested` | `untested` | — |
+| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | 材料 | `float32` | `untested` | `untested` | — |
+| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `untested` | `untested` | — |
+| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | 材料（OMat24） | `float32` | `untested` | `untested` | — |
 
 这些状态背后的检查是 2026-11-14 在一张 Tesla V100-SXM2-16GB（驱动 580.173.02）上、用安装器
 建出来的环境跑出来的：mace-torch 0.3.16 配 torch 2.8.0、deepmd-kit 3.2.1.dev63 配 torch
@@ -79,8 +98,9 @@ r²SCAN 微调版被 NEB 的梯度预检拒绝，因为它的能量标度在 flo
 有一行需要说明。NEP89 有两种磁盘格式，两者的运行时支持并不相同。GPUMD 分发的那份
 （`potentials/nep/nep89_20250409/nep89_20250409.txt`，旧式 `nep4_zbl` 头，89 元素，15.6 MB）
 在 Calorine 运行时下也能加载：用这个文件在 CPU 上跑过单点、结构优化、CI-NEB 和短 MD。
-Calorine 解析不了的是较新的版本化布局（`nep ... / format_version 1`），那种只有原生运行时可处理。
-上表 CPU 一列的 `unsupported` 对这两种布局是保守写法；选运行时前先看 `nep.txt` 的第一行。
+PyPI 上的 Calorine 4.1 解析不了较新的版本化布局（`nep ... / format_version 1`），但
+第二轮安装器固定的 GitLab 提交同时支持两种布局；GPUMD 二进制端仍需接受该文件的格式。
+上表 CPU 一列的 `unsupported` 记录的是较早的证据；选运行时前先看 `nep.txt` 的第一行与运行时版本。
 
 归档的 `uma-s-1.pt` 故意**不**放进这张表。它是上游归档版本，有已知的广延性缺陷；mliport 没有
 对它做过检查，也不推荐使用。它的状态不该写成 `unsupported`，因为 `unsupported` 的含义是

@@ -11,10 +11,10 @@ That division of labour is worth keeping in mind when you read a result.
 | refusing options the backend cannot express | how accurate the potential is |
 | checking that the backend runtime can really run | the absolute energy scale and conventions |
 
-## Five backends, no favorite
+## Seven backends, no favorite
 
-`mace`, `dpa`, `grace`, `uma` and `nep` are five runtime adapters of equal
-standing; `fairchem` is accepted as another name for `uma`. There is no
+`mace`, `dpa`, `grace`, `uma`, `sevennet`, `hyff` and `nep` are seven runtime adapters of
+equal standing; `fairchem` is accepted as another name for `uma`. There is no
 implicit default. A run that names no backend, directly or through a model
 alias or profile, stops with an error.
 
@@ -24,13 +24,17 @@ alias or profile, stops with an error.
 | DPA | `deepmd-kit` | PyTorch | `.pt` / `.pth` |
 | GRACE | `tensorpotential` | TensorFlow | SavedModel directory |
 | UMA | `fairchem-core` | PyTorch | `.pt` |
+| SevenNet | `sevenn` | PyTorch | `.pth` |
+| HyFF | `hyff` | PyTorch | `.safetensors` + `.json` |
 | NEP | `calorine` (ASE) / native `gpumd` | Python / GPUMD | `nep.txt` |
 
 Pinned profiles, precision, head semantics and known limits are on the
 per-backend pages: [MACE](backends/mace.md), [DPA](backends/dpa.md),
-[GRACE](backends/grace.md), [UMA](backends/uma.md), [NEP](backends/nep.md).
+[GRACE](backends/grace.md), [UMA](backends/uma.md), [SevenNet](backends/sevennet.md),
+[HyFF](backends/hyff.md), [NEP](backends/nep.md).
 NEP is opt-in and needs an explicit `NEP_RUNTIME`; the other rows of this
-table need nothing beyond the backend environment.
+table need nothing beyond the backend environment. UMA and SevenNet share
+`.venv`; MACE and HyFF share `.venv-mace`.
 
 ## Model support status
 
@@ -70,6 +74,22 @@ is a separate question that this table does not answer.
 | `uma_s_1p2p1_ft_r2scan_omat` | uma | `uma-s-1p2p1-ft-r2scan.pt` | `omat` | model-defined | `verified` | `verified` | SP, forces and MD verified; NEB refused by the gradient preflight — [UMA record](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6878717708) |
 | `nep89_gpumd` | nep | NEP89 `nep.txt` | — | model-defined | `unsupported` | `verified` | [native GPU runtime evidence](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6689717878) |
 | `dpa_sse` | dpa | `SSE-VASP-dpa2.pt` (converted) | `Default` (DPA-2) | float64 | `verified` | `verified` | legacy runtime, `DPA_RUNTIME=legacy` — [callable check](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888508331), [reference values](https://github.com/hydrogen1222/mliport/pull/75#issuecomment-6888125522) |
+| `dpa4c_nano` | dpa | `DPA4C-Nano-OMat24.pt` | single task | model-defined | `untested` | `untested` | — |
+| `dpa4c_mini` | dpa | `DPA4C-Mini-OMat24.pt` | single task | model-defined | `untested` | `untested` | — |
+| `dpa_41c_air` | dpa | `dpa-4.1c-air-oam-inference.pt` | single task | model-defined | `untested` | `untested` | — |
+| `dpa45_mini_omat` | dpa | `DPA-4.5-Mini.pt` | `Omat24` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
+| `dpa45_mini_matpes` | dpa | `DPA-4.5-Mini.pt` | `MatPES` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
+| `dpa45_plus_omat` | dpa | `DPA-4.5-Plus.pt` | `Omat24` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
+| `dpa45_plus_matpes` | dpa | `DPA-4.5-Plus.pt` | `MatPES` | model-defined | `untested` | `untested` | neutral singlet `[0, 1]` |
+| `grace_omat_kokkos` | grace | `GRACE-2L-OMAT-medium-base-kokkos.npz` | default | model-defined | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
+| `grace_3l_omat_large_ft_am_kokkos` | grace | `GRACE-3L-OMAT-large-ft-AM-kokkos.npz` | default | model-defined | `untested` | `untested` | `GRACE_RUNTIME=kokkos` |
+| `sevennet_nano_55` | sevennet | `checkpoint_7net_nano_5.5.pth` | single task | `float32` | `untested` | `untested` | — |
+| `sevennet_omni_mpa` | sevennet | `checkpoint_sevennet_omni.pth` | `mpa` | `float32` | `untested` | `untested` | — |
+| `sevennet_omni_matpes_r2scan` | sevennet | `checkpoint_sevennet_omni.pth` | `matpes_r2scan` | `float32` | `untested` | `untested` | — |
+| `hyff_mat_flash` | hyff | `mat-flash.safetensors` + `.json` | materials | `float32` | `untested` | `untested` | — |
+| `hyff_mat_pro` | hyff | `mat-pro.safetensors` + `.json` | materials | `float32` | `untested` | `untested` | — |
+| `hyff_mat_flash_omat` | hyff | `mat-flash-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `untested` | `untested` | — |
+| `hyff_mat_pro_omat` | hyff | `mat-pro-omat.safetensors` + `.json` | materials (OMat24) | `float32` | `untested` | `untested` | — |
 
 The checks behind these cells ran on 2026-11-14 on one Tesla
 V100-SXM2-16GB (driver 580.173.02), in the environments the installer builds:
@@ -92,11 +112,11 @@ One row deserves a note. There are two on-disk NEP89 layouts and they do not
 have the same runtime support. The model distributed with GPUMD
 (`potentials/nep/nep89_20250409/nep89_20250409.txt`, legacy `nep4_zbl` header,
 89 elements, 15.6 MB) loads under the Calorine runtime as well: single point,
-relaxation, CI-NEB and a short MD were run on CPU with that file. What Calorine
-cannot parse is the newer versioned layout (`nep ... / format_version 1`), which
-only the native runtime handles. The `unsupported` CPU cell above is conservative
-about that layout distinction; check the first line of your `nep.txt` before
-choosing a runtime.
+relaxation, CI-NEB and a short MD were run on CPU with that file. Calorine 4.1 from PyPI cannot parse the newer versioned layout
+(`nep ... / format_version 1`), but the pinned GitLab commit used by the
+round-2 installer supports both layouts; the GPUMD binary side still must
+accept the file's format. The `unsupported` CPU cell records the older
+evidence; check the first line of your `nep.txt` and the runtime versions.
 
 The archived `uma-s-1.pt` is deliberately **not** in this table. It is an
 archived upstream release with a known extensivity bug; mliport has not checked

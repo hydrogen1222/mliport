@@ -20,7 +20,7 @@ slab 上吸附构型搜索、批量扫描和轨迹分析。所有结果以 VASP 
 
 | 问题 | mliport 的解决方式 |
 |---|---|
-| 每个 MLIP 后端有自己的 API 和命令行 | 五个后端共用一套命令 |
+| 每个 MLIP 后端有自己的 API 和命令行 | 七个后端共用一套命令 |
 | 换后端要改脚本 | 只改 `--model-type` 和 `--model`，其余不变 |
 | 不知道实际用了哪些配置 | 每次运行都写 `resolved_config.json`，记录每个参数及来源 |
 | 拼错的选项被默默忽略 | 默认严格模式 — 不认识的参数和跨后端参数都是报错 |
@@ -31,11 +31,11 @@ slab 上吸附构型搜索、批量扫描和轨迹分析。所有结果以 VASP 
 
 - **统一工作流** — 单点、结构优化（固定 / 可变晶胞）、NVE / NVT / NPT 分子动力学、NEB / CI-NEB、
   构型搜索、批量扫描、任务队列
-- **五个后端** — MACE、DPA (DeePMD-kit)、GRACE、UMA (Meta / FairChem)、NEP (GPUMD / Calorine)
+- **七个后端** — MACE、DPA (DeePMD-kit)、GRACE、UMA (Meta / FairChem)、NEP (GPUMD / Calorine)
 - **VASP 兼容输出** — `OUTCAR`、`OSZICAR`、`CONTCAR`、`XDATCAR`，VESTA、OVITO、pymatgen 等都能读
 - **轨迹分析** — MSD、示踪扩散系数、离子电导率（kinisi）、RDF、RMSD/RMSF、VACF、振动谱、
   可移动离子密度、GEMDAT 电解质分析、Arrhenius 拟合
-- **NPT 动力学** — ASE 后端（MACE、DPA、GRACE、UMA）支持各向同性 MTK NPT
+- **NPT 动力学** — ASE 后端（MACE、DPA、GRACE、UMA、SevenNet、HyFF）支持各向同性 MTK NPT
 - **DFT-D3 色散校正** — 所有后端均可选用
 - **Python API** — 六个函数：`run_single_point`、`run_optimization`、`run_md`、`run_neb`、
   `run_confsearch`、`calculate_energy`
@@ -48,7 +48,7 @@ slab 上吸附构型搜索、批量扫描和轨迹分析。所有结果以 VASP 
 | 跑第一个计算 | [快速上手](docs/quickstart.md) |
 | 安装一个或多个后端（GPU 或 CPU） | [安装](docs/installation.md) |
 | 在答案已知的体系上检验模型 | [测试体系](docs/test-systems.md) |
-| 了解五个后端并选一个 | [后端](docs/backends/index.md)、[模型](docs/models.md) |
+| 了解七个后端并选一个 | [后端](docs/backends/index.md)、[模型](docs/models.md) |
 | 设置选项（CLI、INCAR 风格、`settings.ini`） | [配置](docs/configuration.md) |
 | 单点、弛豫、MD、NEB、构型搜索、批量、队列 | [工作流](docs/workflows/index.md) |
 | MSD、扩散、电导率、RDF、谱、Arrhenius | [分析](docs/analysis/index.md) |
@@ -88,6 +88,8 @@ cd mliport
 | DPA | `.venv-dpa` | `bin/mliport-dpa` |
 | GRACE | `.venv-grace` | `bin/mliport-grace` |
 | UMA | `.venv` | `bin/mliport-uma` |
+| SevenNet | `sevennet` | `bulk` | 与 UMA 共用 `.venv`；`--head` 选择 modal；float32 |
+| HyFF | `hyff` | `bulk` | 与 MACE 共用 `.venv-mace`；`.safetensors` + 同名 `.json`；中性单重态 |
 | NEP | `.venv-nep` | `bin/mliport-nep` |
 
 也可以不使用启动器，直接调用对应环境里的命令：

@@ -83,7 +83,7 @@ TASK = bulk
 
 ## 许可证
 
-上游 `hyff` 代码与 `hyff-v0.2.0` 模型权重按 2027-01-01 从上游仓库/发布页面读到的
-Apache-2.0 许可证发布。
+- **上游代码：** `hyff` 采用 Apache-2.0（来自 `AI4Science/hyff/pyproject.toml` 与仓库许可证，读取于 2027-01-01）。
+- **模型权重：** `hyff-v0.2.0` 发布资产遵循仓库许可证声明（Apache-2.0；读取于 2027-01-01）。
 
 mliport 使用 MIT 许可证。上游软件和模型需要单独引用；见[引用](../citations.md)。

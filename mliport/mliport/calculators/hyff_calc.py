@@ -234,8 +234,14 @@ class HyFFCalculatorWrapper(BaseMLIPCalculator):
             kwargs["precision"] = "fp32"
         return HyFFCalculator(**kwargs)
 
+    def _apply_device_env(self) -> None:
+        from mliport.devices import require_isolated_visibility  # noqa: PLC0415
+
+        require_isolated_visibility(self._device, "HyFF")
+
     def get_calculator(self) -> Calculator:
         if self._calculator is None:
+            self._apply_device_env()
             if self._hyff_engine == "eager":
                 calculator = self._make_calculator("eager")
                 self._guard_atoms(calculator)
