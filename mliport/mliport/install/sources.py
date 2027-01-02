@@ -310,8 +310,9 @@ PROBE_TOTAL_BUDGET_S = 40.0
 
 #: Measured when the plan pins nothing on PyPI (NEP alone: Calorine comes from
 #: a git commit). Its remaining dependencies still need an index, so "no pins"
-#: must not mean "no mirror".
-PROBE_PIN_WITHOUT_PINS = "numpy==2.2.6"
+#: must not mean "no mirror". ASE has a short file list; the one of numpy is
+#: 2.5 MB and can use up the time limit of the check.
+PROBE_PIN_WITHOUT_PINS = "ase==3.26.0"
 
 
 @dataclass(frozen=True)

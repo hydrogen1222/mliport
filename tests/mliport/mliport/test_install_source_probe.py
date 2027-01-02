@@ -573,7 +573,7 @@ def test_plan_without_pypi_pins_still_selects_a_mirror(monkeypatch):
         seed, interactive=False
     )
 
-    assert checked[0] == [("numpy", "2.2.6")]
+    assert checked[0] == [("ase", "3.26.0")]
     assert profile.pypi_index == "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
 
 
