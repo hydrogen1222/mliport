@@ -89,8 +89,13 @@ V100 上验证过的 `aa63ffdd60dc57c03b5641a9b29eb329514452c9`）。传入 `--s
 （WPE）替换 GPUMD 自带的 NEP 计算部分，编译成一个单独的程序 `gpumd-wpe`。输入、输出和
 支持的任务与 `NEP_RUNTIME=gpumd` 相同。
 
-需要准备两样东西：上面这个仓库的克隆，以及与显卡架构对应的 WPE 二进制包。二进制包是
-闭源的，由 Wisevolve 分发，mliport 不会替你下载。
+需要准备两样东西：上面这个仓库的克隆，以及它的
+[Releases 页面](https://github.com/Wisevolve/Wisevolve-Potential-Engine/releases)提供的二进制包。
+二进制包是闭源的，mliport 不会替你下载。两样都放在 mliport 文件夹旁边。不需要自己克隆
+GPUMD，脚本会下载与 WPE 匹配的版本。
+
+WPE 1.0.0 有两种包：**Legacy**（CUDA 12.4，sm_60 至 sm_90）和 **Modern**（CUDA 12.8.1，
+sm_70 至 sm_120）。选不高于你的 CUDA 工具包版本的那个；V100 配 CUDA 12.6 选 Legacy。
 
 ```bash
 ./scripts/build_gpumd.sh --wpe ../Wisevolve-Potential-Engine --wpe-lib ../wpe.so

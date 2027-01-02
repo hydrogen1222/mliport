@@ -103,8 +103,14 @@ The [Wisevolve Potential Engine](https://github.com/Wisevolve/Wisevolve-Potentia
 `gpumd-wpe`. Input, output and workflows are the same as for `NEP_RUNTIME=gpumd`.
 
 You need two things: a checkout of the repository above, and the WPE binary
-package for your GPU architecture. The package is closed source and distributed
-by Wisevolve; mliport does not download it.
+package from its [Releases page](https://github.com/Wisevolve/Wisevolve-Potential-Engine/releases).
+The package is closed source; mliport does not download it. Put both beside the
+mliport folder. You do not need to clone GPUMD: the script fetches the version
+that fits WPE.
+
+WPE 1.0.0 comes in two builds: **Legacy** (CUDA 12.4, sm_60 to sm_90) and
+**Modern** (CUDA 12.8.1, sm_70 to sm_120). Take the one that is not newer than your
+CUDA toolkit; for a V100 with CUDA 12.6 that is Legacy.
 
 ```bash
 ./scripts/build_gpumd.sh --wpe ../Wisevolve-Potential-Engine --wpe-lib ../wpe.so
