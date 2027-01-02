@@ -125,6 +125,7 @@ NEP 不在默认引擎列表中，因为其原生 GPU 运行时需要单独编�
 | DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
 | NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |
 | GRACE | `.venv-grace` | 3.10, 3.11, 3.12, 3.13 | `tensorpotential==0.6.0` (tensorflow 2.20.0) |
+| SevenNet | `.venv` | 3.11, 3.12, 3.13 | `sevenn==0.13.0` (torch 2.13.0) |
 <!-- END GENERATED -->
 
 `Python` 列显示安装器对该后端接受的版本范围，是 mliport 自身 `requires-python`、后端约束和可用框架 wheel 的交集。此表由兼容性注册表自动生成。
@@ -215,6 +216,7 @@ CUDA 13 通道（`cu130`，UMA 的 torch 2.13 使用）需要 580+ 驱动，且�
 | DPA | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 |
 | NEP | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 实验性 |
 | GRACE | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 实验性 |
+| SEVENNET | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 |
 <!-- END GENERATED -->
 
 仔细阅读表格中的状态：`experimental` 意味着上游框架未在该 GPU 系列上测试，`needs runtime smoke test` 意味着路径存在但 mliport 尚无该硬件上的实际运行记录。只有 V100 有硬件证据。详细的架构分析见[架构报告](https://github.com/hydrogen1222/mliport/blob/main/validation/compatibility/GPU_ARCHITECTURE_THEORY_REPORT.md)。

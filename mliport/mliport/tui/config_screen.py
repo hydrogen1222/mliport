@@ -128,6 +128,7 @@ class ConfigScreen(Screen):
                 yield Select(
                     options=[
                         ("UMA (FAIRChem)", "uma"),
+                        ("SevenNet", "sevennet"),
                         ("MACE", "mace"),
                         ("DPA (DeepMD-kit)", "dpa"),
                         ("GRACE", "grace"),
@@ -1075,7 +1076,7 @@ class ConfigScreen(Screen):
         is_mace = model_type == "mace"
         is_grace = model_type == "grace"
         is_nep = model_type == "nep"
-        has_head = model_type in {"mace", "dpa"}
+        has_head = model_type in {"mace", "dpa", "sevennet"}
 
         task_label = self.query_one("#task-type-label", Label)
         task_label.update("Task Type:" if is_uma else "System Type:")
@@ -1532,7 +1533,7 @@ class ConfigScreen(Screen):
         if model_type == "mace":
             dtype_select = self.query_one("#dtype-select", Select)
             self.app.update_config("default_dtype", str(dtype_select.value))
-        if model_type in {"mace", "dpa"}:
+        if model_type in {"mace", "dpa", "sevennet"}:
             head = self.query_one("#head-input", Input).value.strip()
             self.app.update_config("head", head or None)
         else:
@@ -1761,7 +1762,7 @@ class ConfigScreen(Screen):
                     npt_model_type = canonical_model_type(self._current_model_type())
                 except ValueError:
                     npt_model_type = ""
-                if npt_model_type not in {"uma", "mace", "grace", "dpa"}:
+                if npt_model_type not in {"uma", "mace", "grace", "dpa", "sevennet"}:
                     self.notify(
                         "NPT supports only UMA/MACE/GRACE/DPA", severity="error"
                     )

@@ -265,7 +265,15 @@ _SPECS: list[OptionSpec] = [
         str,
         frozenset({"calculator"}),
         aliases={"MODEL_TYPE", "model"},
-        choices=("uma", "fairchem", "mace", "dpa", "grace", "nep"),
+        choices=(
+            "uma",
+            "fairchem",
+            "mace",
+            "dpa",
+            "grace",
+            "sevennet",
+            "nep",
+        ),
         description="MLIP engine.",
     ),
     OptionSpec(
@@ -319,9 +327,9 @@ _SPECS: list[OptionSpec] = [
     OptionSpec(
         "head",
         str,
-        frozenset({"calculator.mace", "calculator.dpa"}),
+        frozenset({"calculator.mace", "calculator.dpa", "calculator.sevennet"}),
         aliases={"HEAD"},
-        description="MACE or DeepMD model head/branch (multi-task models).",
+        description=("MACE, DeepMD or SevenNet head/branch/modal (multi-task models)."),
     ),
     OptionSpec(
         "torch_num_threads",

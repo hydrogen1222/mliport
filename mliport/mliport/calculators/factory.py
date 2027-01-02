@@ -167,6 +167,7 @@ class CalculatorFactory:
             d3_damping=kwargs.get("d3_damping"),
             d3_cutoff=kwargs.get("d3_cutoff"),
             head=kwargs.get("head"),
+            model_path=model_path,
         )
 
         if m_type in UMA_ALIASES:
@@ -229,6 +230,18 @@ class CalculatorFactory:
                 device=device,
                 task=normalized_task,
                 **grace_kwargs,
+            )
+        elif m_type == "sevennet":
+            from mliport.calculators.sevennet_calc import (  # noqa: PLC0415
+                SevenNetCalculatorWrapper,
+            )
+
+            base: BaseMLIPCalculator = SevenNetCalculatorWrapper(
+                model_path=model_path,
+                device=device,
+                task=normalized_task,
+                head=kwargs.get("head"),
+                accelerator=kwargs.get("accelerator", "none"),
             )
         elif m_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415

@@ -825,9 +825,15 @@ def generate_plan(
         # Union of pins for every owner of this environment (including owners
         # not being installed now) so adding one later cannot move versions.
         union_pins: list[str] = []
+        optional_absent: list[str] = []
         for owner in owners:
             pins, _bp, _tag = _pins_for_backend(owner, arch_name, is_cpu, arch)
             union_pins.extend(pins)
+            if owner.engine not in env_engines:
+                for pin in pins:
+                    name = pin.split("==", 1)[0].split("[", 1)[0].strip()
+                    if name and name not in optional_absent:
+                        optional_absent.append(name)
             for pin in pins:
                 if owner.source_url and pin == (
                     f"{owner.distribution}=={owner.version}"
@@ -908,18 +914,21 @@ def generate_plan(
                 argv=["uv", "pip", "check", "--python", python],
             )
         )
+        inventory_argv = [
+            python,
+            "-m",
+            "mliport.install.inventory",
+            "--write",
+            "--constraints",
+            constraint_path,
+        ]
+        if optional_absent:
+            inventory_argv.extend(["--allow-absent", ",".join(optional_absent)])
         plan.steps.append(
             InstallStep(
                 stage="inventory",
                 description=f"Record {label_text} final inventory",
-                argv=[
-                    python,
-                    "-m",
-                    "mliport.install.inventory",
-                    "--write",
-                    "--constraints",
-                    constraint_path,
-                ],
+                argv=inventory_argv,
             )
         )
         for engine in env_engines:

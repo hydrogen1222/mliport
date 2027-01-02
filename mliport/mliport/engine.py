@@ -199,7 +199,7 @@ class CalculationEngine:
             and str(self._effective_run_options().get("ensemble", "NVT")).upper()
             == "NPT"
             and canonical_model_type(self.config.model_type)
-            not in {"uma", "mace", "grace", "dpa"}
+            not in {"uma", "mace", "grace", "dpa", "sevennet"}
         ):
             raise ValueError("NPT supports UMA/MACE/GRACE/DPA ASE runtimes only")
         # Validate option keys against the central schema (plan section 10).

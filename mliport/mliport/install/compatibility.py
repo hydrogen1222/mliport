@@ -713,6 +713,29 @@ BACKENDS: dict[str, BackendSpec] = {
 }
 
 
+# SevenNet shares the .venv environment with UMA. The layout is deliberate
+# (§3.1): its torch pin, CUDA channels and Python range must agree with UMA,
+# which validate_shared_environments enforces at import.
+BACKENDS["sevennet"] = BackendSpec(
+    engine="sevennet",
+    label="SevenNet",
+    distribution="sevenn",
+    version="0.13.0",
+    framework="torch",
+    upstream_constraint="torch>=2.0",
+    requires_python=SpecifierSet(">=3.8"),
+    venv_name=".venv",
+    install_extra=("e3nn==0.6.0",),
+    arch_profiles={
+        arch: BackendArchProfile(
+            framework_version=profile.framework_version,
+            upstream_supported=profile.upstream_supported,
+            notes=f"Shared .venv with UMA. {profile.notes}",
+        )
+        for arch, profile in BACKENDS["uma"].arch_profiles.items()
+    },
+)
+
 #: Backends that are alternative *environments* for an existing model type
 #: rather than a model type of their own. They are installable targets
 #: (``--engines dpa-legacy``) but never appear in ``--model-type``.
@@ -962,7 +985,14 @@ def architecture_verification(
         classification = None
     if classification is None:
         arch = classify_gpu(cc_major, cc_minor)
-        if arch is not None and engine in {"mace", "dpa", "grace", "uma", "nep"}:
+        if arch is not None and engine in {
+            "mace",
+            "dpa",
+            "grace",
+            "uma",
+            "sevennet",
+            "nep",
+        }:
             profile = get_backend_arch_profile(engine, arch.name)
             classification = (
                 "experimental"

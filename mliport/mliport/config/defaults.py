@@ -237,6 +237,7 @@ def _neutral_model_section() -> list[str]:
         "#   MODEL_TYPE = UMA    TASK = omat    # UMA task family: omat/omol/...",
         "#   MODEL_TYPE = MACE   TASK = bulk    # optional: HEAD, DEFAULT_DTYPE",
         "#   MODEL_TYPE = DPA    TASK = bulk    HEAD = Omat24",
+        "#   MODEL_TYPE = SEVENNET TASK = bulk  # optional: HEAD (modal)",
         "#   MODEL_TYPE = GRACE  TASK = bulk    # optional: NEIGHBOR_CACHE",
         "#   MODEL_TYPE = NEP    TASK = bulk    NEP_RUNTIME = ase|gpumd",
         "#                       (gpumd also needs NEP_GPUMD_COMMAND)",
@@ -282,6 +283,9 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
         lines.append("TASK = bulk")
         lines.append("HEAD = Omat24  # branch of the multi-task checkpoint")
         lines.append("# DPA_INFERENCE = eager  # eager | frozen (DPA4/DPA4C/DPA-4.5)")
+    elif normalized == "sevennet":
+        lines.append("TASK = bulk")
+        lines.append("# HEAD = mpa  # modal for multi-task checkpoints")
     elif normalized == "grace":
         lines.append("TASK = bulk")
         lines.append("GRACE_RUNTIME = tensorflow  # tensorflow | kokkos")

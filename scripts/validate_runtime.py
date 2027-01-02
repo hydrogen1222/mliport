@@ -43,6 +43,7 @@ BACKEND_DISTRIBUTIONS = {
     "mace": "mace-torch",
     "dpa": "deepmd-kit",
     "grace": "tensorpotential",
+    "sevennet": "sevenn",
 }
 
 #: Built-in fixture: a rattled four-atom fcc Cu cell (2-32 atoms, no constraints).
@@ -88,6 +89,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--dtype", choices=["float32", "float64"], default="float64")
     parser.add_argument("--head")
+    parser.add_argument(
+        "--accelerator",
+        choices=["none", "cueq"],
+        help="ACCELERATOR for MACE/SevenNet: none (default) or cueq",
+    )
     parser.add_argument(
         "--dpa-runtime",
         dest="dpa_runtime",
@@ -300,6 +306,14 @@ def main(argv: list[str] | None = None) -> None:
             "head": args.head,
             **({"dpa_runtime": args.dpa_runtime} if args.dpa_runtime else {}),
             **({"dpa_inference": args.dpa_inference} if args.dpa_inference else {}),
+        },
+        "sevennet": {
+            "head": args.head,
+            **(
+                {"accelerator": args.accelerator}
+                if getattr(args, "accelerator", None)
+                else {}
+            ),
         },
         "grace": {
             "neighbor_cache": not args.no_cache,

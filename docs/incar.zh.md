@@ -27,12 +27,12 @@ MLIP 的总能量，只有在同一个模型身份下才能相互比较。
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -100,12 +100,12 @@ MLIP 的总能量，只有在同一个模型身份下才能相互比较。
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -175,12 +175,12 @@ MLIP 的总能量，只有在同一个模型身份下才能相互比较。
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -261,12 +261,12 @@ NPT 的键只在 `ENSEMBLE = NPT` 时生效。
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -363,12 +363,12 @@ nudged elastic band。会让必需记录悄悄消失的输出开关，NEB 会直
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -470,12 +470,12 @@ nudged elastic band。会让必需记录悄悄消失的输出开关，NEB 会直
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
@@ -599,12 +599,12 @@ nudged elastic band。会让必需记录悄悄消失的输出开关，NEB 会直
 
 | 键 | 类型 | 默认值 | 取值范围 | 含义 | 适用条件 | 别名 |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
 | `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |

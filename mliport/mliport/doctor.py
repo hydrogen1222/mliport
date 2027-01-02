@@ -61,6 +61,13 @@ _ENGINE_SPECS: dict[str, dict[str, str]] = {
         "framework": "torch",
         "install": "Install deepmd-kit[torch] in the dedicated .venv-dpa environment.",
     },
+    "sevennet": {
+        "label": "SevenNet",
+        "distribution": "sevenn",
+        "module": "sevenn.calculator",
+        "framework": "torch",
+        "install": "Install SevenNet in the shared .venv environment: ./scripts/install_mliport.sh --engines sevennet",
+    },
     "grace": {
         "label": "GRACE",
         "distribution": "tensorpotential",
@@ -1376,7 +1383,7 @@ def run_diagnostics(
             grace_kokkos and not (mp.is_file() and mp.suffix.lower() == ".npz")
         )
         wrong_kind = (target_engine == "grace" and grace_wrong) or (
-            target_engine in {"uma", "mace", "dpa"} and not mp.is_file()
+            target_engine in {"uma", "mace", "dpa", "sevennet"} and not mp.is_file()
         )
         if wrong_kind:
             if grace_kokkos:

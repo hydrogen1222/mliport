@@ -110,7 +110,7 @@ def test_choices_constraint(schema: Schema) -> None:
     """inference_mode only accepts 'default' or 'turbo'."""
     spec = schema.resolve("inference_mode")
     assert spec is not None
-    assert spec.choices == ("default", "turbo")
+    assert spec.choices == ("default", "turbo", "fp64")
 
 
 def test_device_is_string(schema: Schema) -> None:

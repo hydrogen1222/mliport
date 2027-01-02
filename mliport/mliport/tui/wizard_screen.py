@@ -42,7 +42,7 @@ _CALC_LABELS = (
     ("confsearch", "Configuration search (CONFSEARCH)"),
 )
 
-_HEAD_BACKENDS = {"mace", "dpa"}
+_HEAD_BACKENDS = {"mace", "dpa", "sevennet"}
 
 
 class NewTaskScreen(Screen):
@@ -71,6 +71,7 @@ class NewTaskScreen(Screen):
             Select(
                 [
                     ("UMA (fairchem)", "uma"),
+                    ("SevenNet", "sevennet"),
                     ("MACE", "mace"),
                     ("DPA", "dpa"),
                     ("GRACE", "grace"),
