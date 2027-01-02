@@ -737,10 +737,25 @@ class GRACECalculatorWrapper(BaseMLIPCalculator):
             )
             versions = self._kokkos_framework_versions()
             backend = getattr(self._calculator, "backend", None)
+            actual_uuid = None
+            if actual_type == "cuda":
+                from mliport.devices import _isolated_visibility_uuid  # noqa: PLC0415
+
+                actual_uuid = _isolated_visibility_uuid(0)
+                try:
+                    import torch  # noqa: PLC0415
+
+                    from mliport.devices import _torch_device_uuid  # noqa: PLC0415
+
+                    probed = _torch_device_uuid(torch, 0)
+                    if probed is not None:
+                        actual_uuid = probed
+                except Exception:  # noqa: BLE001 - keep visibility-derived UUID or None
+                    pass
             return {
                 "actual_device_type": actual_type,
                 "actual_device_logical_index": 0 if actual_type == "cuda" else None,
-                "actual_device_uuid": None,
+                "actual_device_uuid": actual_uuid,
                 "model_precision": ["float32"],
                 "precision_policy": (
                     "fp32 network arithmetic with fp64 geometry and sums"

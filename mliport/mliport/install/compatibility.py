@@ -630,7 +630,7 @@ BACKENDS: dict[str, BackendSpec] = {
         framework="tensorflow",
         upstream_constraint="tensorflow<=2.20",
         requires_python=SpecifierSet(">=3.9"),
-        install_extra=("grace-runtime==0.1.4",),
+        install_extra=("grace-runtime==0.1.4", "numpy<2.6"),
         arch_profiles={
             # All GPU archs use TF 2.20.0 because tensorpotential 0.6.0
             # pins tensorflow<=2.20.  The only difference is Maxwell:

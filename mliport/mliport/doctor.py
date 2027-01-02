@@ -433,6 +433,7 @@ def _model_probe(
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
     accelerator: str | None = None,
+    nep_runtime: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -448,6 +449,7 @@ def _model_probe(
         "grace_runtime": grace_runtime,
         "hyff_engine": hyff_engine,
         "accelerator": accelerator,
+        "nep_runtime": ((nep_runtime or "ase") if probe_engine == "nep" else None),
         "nep_cuda_smoke": bool(
             probe_engine == "nep"
             and str(probe_device).startswith("cuda")
@@ -490,6 +492,57 @@ try:
         options["hyff_engine"] = request["hyff_engine"]
     if request.get("accelerator"):
         options["accelerator"] = request["accelerator"]
+    if request["probe_engine"] == "nep" and request.get("nep_runtime") == "ase":
+        options["nep_runtime"] = "ase"
+    if request["probe_engine"] == "nep" and request.get("nep_runtime") == "gpumd":
+        from types import SimpleNamespace
+        from mliport.gpumd.runner import NativeGPUMDRunner
+        from mliport.nep_model_format import read_nep_model_metadata
+        if request["structure_path"] is not None:
+            probe_atoms = read(request["structure_path"], index=-1)
+        else:
+            meta = read_nep_model_metadata(request["model_path"])
+            symbol = meta["element_types"][0]
+            from ase import Atoms
+            probe_atoms = Atoms(
+                f"{{symbol}}2",
+                positions=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+                cell=[10.0, 10.0, 10.0],
+                pbc=True,
+            )
+        native_engine = SimpleNamespace(
+            gpumd_command=None,
+            nep_path=request["model_path"],
+            task=request["task"],
+            device=request["device"],
+        )
+        with tempfile.TemporaryDirectory(prefix="mliport-doctor-nep-") as directory:
+            result = NativeGPUMDRunner(
+                native_engine,
+                calc_type="sp",
+                output_dir=directory,
+                nep_path=request["model_path"],
+                verbose=False,
+            ).execute(probe_atoms)
+        energy = float(result["energy"])
+        forces = np.asarray(result["forces"], dtype=float)
+        if not np.isfinite(energy) or not np.all(np.isfinite(forces)):
+            raise RuntimeError("model returned a non-finite energy or force")
+        payload.update(
+            model_type="nep",
+            task=str(request["task"]),
+            model_precision="float32",
+            evaluation={{
+                "atoms": int(len(probe_atoms)),
+                "energy_eV": energy,
+                "max_force_eV_A": float(np.max(np.linalg.norm(forces, axis=1))),
+                "stress_checked": bool(result.get("stress") is not None),
+                "probe": "nep_cuda_single_point",
+            }},
+        )
+        payload["ok"] = True
+        print({_PROBE_SENTINEL!r} + json.dumps(payload, sort_keys=True))
+        raise SystemExit(0)
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -818,6 +871,7 @@ def run_diagnostics(
     grace_runtime: str | None = None,
     hyff_engine: str | None = None,
     accelerator: str | None = None,
+    nep_runtime: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -1539,6 +1593,7 @@ def run_diagnostics(
                 grace_runtime=grace_runtime,
                 hyff_engine=hyff_engine,
                 accelerator=accelerator,
+                nep_runtime=nep_runtime,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]

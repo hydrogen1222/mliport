@@ -2096,6 +2096,14 @@ Examples:
         help="HyFF engine for the model probe: eager (default) or fast.",
     )
     doctor_parser.add_argument(
+        "--nep-runtime",
+        dest="nep_runtime",
+        type=str,
+        default=None,
+        choices=["ase", "gpumd"],
+        help="NEP runtime for the model probe: ase (default for doctor) or gpumd.",
+    )
+    doctor_parser.add_argument(
         "--accelerator",
         dest="accelerator",
         type=str,
@@ -3746,6 +3754,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         grace_runtime=getattr(args, "grace_runtime", None),
         hyff_engine=getattr(args, "hyff_engine", None),
         accelerator=getattr(args, "accelerator", None),
+        nep_runtime=getattr(args, "nep_runtime", None),
     )
     if getattr(args, "json", False):
         payload = {

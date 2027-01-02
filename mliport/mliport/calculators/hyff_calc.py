@@ -332,6 +332,23 @@ class HyFFCalculatorWrapper(BaseMLIPCalculator):
             if actual_type == "cuda"
             else None
         )
+        actual_uuid = None
+        if actual_type == "cuda":
+            try:
+                import torch  # noqa: PLC0415
+
+                from mliport.devices import (  # noqa: PLC0415
+                    _isolated_visibility_uuid,
+                    _torch_device_uuid,
+                )
+
+                actual_uuid = _torch_device_uuid(torch, logical_index)
+                if actual_uuid is None:
+                    actual_uuid = _isolated_visibility_uuid(0)
+            except Exception:  # noqa: BLE001 - report None, never invent a UUID
+                from mliport.devices import _isolated_visibility_uuid  # noqa: PLC0415
+
+                actual_uuid = _isolated_visibility_uuid(0)
         return {
             "model_type": "hyff",
             "model_path": str(self.model_path),
@@ -339,7 +356,7 @@ class HyFFCalculatorWrapper(BaseMLIPCalculator):
             "requested_device": self._device,
             "actual_device_type": actual_type,
             "actual_device_logical_index": logical_index,
-            "actual_device_uuid": None,
+            "actual_device_uuid": actual_uuid,
             "actual_device": dev,
             "task": self._task,
             "hyff_engine": self._hyff_engine,

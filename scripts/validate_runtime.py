@@ -108,6 +108,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="DPA environment: 'current' (default) or 'legacy' (.venv-dpa-legacy)",
     )
     parser.add_argument(
+        "--uma-inference",
+        dest="uma_inference",
+        choices=["default", "turbo", "fp64"],
+        help="UMA preset: 'default', 'turbo', or 'fp64'",
+    )
+    parser.add_argument(
         "--dpa-inference",
         dest="dpa_inference",
         choices=["eager", "frozen"],
@@ -193,6 +199,9 @@ def device_identity(requested: str, info: dict) -> dict:
         "inference_mode": info.get("inference_mode"),
         "dpa_runtime": info.get("dpa_runtime"),
         "deepmd_version": info.get("deepmd_version"),
+        "grace_runtime": info.get("grace_runtime"),
+        "hyff_engine": info.get("hyff_engine"),
+        "accelerator": info.get("accelerator"),
     }
     if requested == "cpu":
         if actual_type != "cpu":
@@ -307,7 +316,13 @@ def main(argv: list[str] | None = None) -> None:
         "workloads": {},
     }
     kwargs = {
-        "uma": {"inference_mode": "default"},
+        "uma": {
+            "inference_mode": (
+                args.uma_inference
+                if getattr(args, "uma_inference", None)
+                else "default"
+            )
+        },
         "mace": {
             "default_dtype": args.dtype,
             "head": args.head,
@@ -337,12 +352,18 @@ def main(argv: list[str] | None = None) -> None:
                 else {}
             ),
         },
-        "grace": {
-            "neighbor_cache": not args.no_cache,
-            # A GPU memory cap is refused on a CPU device by the GRACE adapter.
-            "gpu_memory_limit_mb": 6144 if device_type(args.device) == "cuda" else None,
-            **({"grace_runtime": args.grace_runtime} if args.grace_runtime else {}),
-        },
+        "grace": (
+            {"grace_runtime": "kokkos"}
+            if args.grace_runtime == "kokkos"
+            else {
+                "neighbor_cache": not args.no_cache,
+                # A GPU memory cap is refused on a CPU device by the GRACE adapter.
+                "gpu_memory_limit_mb": (
+                    6144 if device_type(args.device) == "cuda" else None
+                ),
+                **({"grace_runtime": args.grace_runtime} if args.grace_runtime else {}),
+            }
+        ),
     }[args.backend]
     framework = (
         "grace-runtime"
@@ -399,7 +420,7 @@ def main(argv: list[str] | None = None) -> None:
             "device": args.device,
             **kwargs,
         }
-        if args.backend == "grace":
+        if args.backend == "grace" and args.grace_runtime != "kokkos":
             layer["neighbor_cache"] = not args.no_cache
         resolved = resolve_config(calc_type="neb", cli=layer)
         report["model_identity"] = model_identity(build_model_record(wrapper, resolved))
