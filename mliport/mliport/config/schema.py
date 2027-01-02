@@ -442,6 +442,18 @@ _SPECS: list[OptionSpec] = [
         ),
     ),
     OptionSpec(
+        "dpa_inference",
+        str,
+        frozenset({"calculator.dpa"}),
+        aliases={"DPA_INFERENCE"},
+        choices=("eager", "frozen"),
+        description=(
+            "DPA inference path: 'eager' loads the .pt checkpoint directly "
+            "(default) or 'frozen' compiles a cached .pt2 archive once. "
+            "Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback."
+        ),
+    ),
+    OptionSpec(
         "nep_runtime",
         str,
         frozenset({"calculator.nep"}),
@@ -734,8 +746,7 @@ _SPECS: list[OptionSpec] = [
         aliases={"NPT_PCHAIN"},
         minimum=1,
         description=(
-            "MTK NPT only: number of chain variables in the barostat; >= 1, "
-            "default 3"
+            "MTK NPT only: number of chain variables in the barostat; >= 1, default 3"
         ),
     ),
     OptionSpec(
@@ -1392,6 +1403,7 @@ _TEMPLATE_GROUPS: dict[str, tuple[str, ...]] = {
         "default_dtype",
         "activation_checkpointing",
         "dpa_runtime",
+        "dpa_inference",
         "nep_runtime",
         "nep_gpumd_command",
         "charge",

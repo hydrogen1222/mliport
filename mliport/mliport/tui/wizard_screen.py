@@ -110,6 +110,16 @@ class NewTaskScreen(Screen):
                 allow_blank=True,
                 id="wizard-dpa-runtime",
             ),
+            Select(
+                [
+                    ("eager (CLI default)", "eager"),
+                    ("frozen (cached compiled .pt2)", "frozen"),
+                ],
+                prompt="DPA inference (blank = CLI default 'eager')",
+                value=Select.NULL,
+                allow_blank=True,
+                id="wizard-dpa-inference",
+            ),
             Static("", id="wizard-run-note"),
             Static("", id="wizard-folder-hint"),
             Input(placeholder="Folder to create", id="wizard-folder"),
@@ -268,6 +278,7 @@ class NewTaskScreen(Screen):
             # Backend-specific leftovers must not follow the new model.
             self.query_one("#wizard-head", Input).value = ""
             self.query_one("#wizard-dpa-runtime", Select).value = Select.NULL
+            self.query_one("#wizard-dpa-inference", Select).value = Select.NULL
         elif event.select.id == "wizard-calc-type":
             self._refresh_run_note()
         if event.select.id in {"wizard-calc-type", "wizard-model-type"}:
@@ -298,10 +309,14 @@ class NewTaskScreen(Screen):
         if model_type in _HEAD_BACKENDS:
             head = self.query_one("#wizard-head", Input).value.strip() or None
         dpa_runtime = None
+        dpa_inference = None
         if model_type == "dpa":
             runtime_selector = self.query_one("#wizard-dpa-runtime", Select)
             if runtime_selector.value is not Select.NULL:
                 dpa_runtime = str(runtime_selector.value)
+            inference_selector = self.query_one("#wizard-dpa-inference", Select)
+            if inference_selector.value is not Select.NULL:
+                dpa_inference = str(inference_selector.value)
         # The device is a configuration-screen decision, exactly like the
         # Advanced screens; the wizard records it in the task folder's INCAR so
         # a later `cd <folder> && mliport run` reproduces the same device.
@@ -322,6 +337,7 @@ class NewTaskScreen(Screen):
                 task=task,
                 head=head,
                 dpa_runtime=dpa_runtime,
+                dpa_inference=dpa_inference,
                 device=device,
             )
         except TaskFolderError as exc:

@@ -165,4 +165,14 @@ DPA_RUNTIME=legacy ./bin/mliport-dpa-legacy sp structure.vasp \
   用 Python API 时，请在导入框架之前设置这个变量。
 - DPA 没有 `inference_mode`。严格模式下使用 UMA 专用的参数会报错。
 
+- **冻结推理**（`DPA_INFERENCE = frozen` / `--dpa-inference frozen`）会先以
+  eager 方式加载 `.pt` 并核验张量，再把检查点复制到缓存目录，用
+  `DP(model=..., freeze=True)` 导出 `.pt2`，并缓存到
+  `${XDG_CACHE_HOME:-~/.cache}/mliport/dpa-frozen/<key>/`。缓存键包含检查点哈希、
+  head、deepmd-kit 与 torch 版本、设备/GPU 身份以及生效的 `DP_*_INFER` 值。导入
+  DeePMD 前会设置 `DP_TF32_INFER=0` 与 `DP_AMP_INFER=0`，并拒绝
+  `DP_TRITON_INFER=3`。首次导出会在本次运行的结构上执行一致性门（|ΔE| ≤ 1e-6
+  eV/atom，max|ΔF| ≤ 1e-4 eV/Å），失败则拒绝运行。`frozen` 只支持 DPA4、DPA4C
+  与 DPA-4.5 检查点（按描述符类型拒绝 DPA-3.1）；不接受用户直接提供 `.pt2` 作为
+  `MODEL_PATH`。模型身份仍是源 `.pt` 哈希，归档哈希另行记录。
 mliport 采用 MIT 许可证。上游软件和模型需要另外引用，见[引用](../citations.md)。

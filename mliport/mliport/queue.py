@@ -91,6 +91,7 @@ _OPT_FLAGS: dict[str, tuple[str, ...]] = {
     "default_dtype": ("--dtype",),
     "head": ("--head",),
     "dpa_runtime": ("--dpa-runtime",),
+    "dpa_inference": ("--dpa-inference",),
     "nep_runtime": ("--nep-runtime",),
     "nep_gpumd_command": ("--gpumd-command",),
     "d3": ("--d3", "--no-d3"),
@@ -884,8 +885,7 @@ class QueueScheduler:
                         expected_statuses={JobStatus.RUNNING},
                         expected_pid=reaped[0],
                         error=(
-                            "Worker process exited unexpectedly "
-                            f"(status {reaped[1]})"
+                            f"Worker process exited unexpectedly (status {reaped[1]})"
                         ),
                     )
                     break

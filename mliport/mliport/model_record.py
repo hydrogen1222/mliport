@@ -183,6 +183,7 @@ def build_model_record(
         # DPA runs in one of two *environments*; which one produced a number is
         # part of the model identity (they carry different deepmd-kit versions).
         "dpa_runtime": info.get("dpa_runtime"),
+        "dpa_inference": info.get("dpa_inference"),
         "checkpoint_tensors_verified": info.get("checkpoint_tensors_verified"),
         "inference_preset": info.get("inference_preset"),
         "nitro_enabled": info.get("nitro_enabled"),

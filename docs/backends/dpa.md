@@ -198,6 +198,18 @@ DPA_RUNTIME=legacy ./bin/mliport-dpa-legacy sp structure.vasp \
   in the calling process before importing the framework.
 - DPA has no `inference_mode`. UMA-only options are rejected under strict
   configuration rather than ignored.
+- **Frozen inference** (`DPA_INFERENCE = frozen` / `--dpa-inference frozen`)
+  loads the `.pt` eagerly, verifies its tensors, exports a `.pt2` archive from a
+  cache copy with `DP(model=..., freeze=True)`, and caches it under
+  `${XDG_CACHE_HOME:-~/.cache}/mliport/dpa-frozen/<key>/`. The key includes the
+  checkpoint hash, head, deepmd-kit and torch versions, device/GPU identity and
+  effective `DP_*_INFER` values. `DP_TF32_INFER=0` and `DP_AMP_INFER=0` are set
+  before DeePMD is imported and `DP_TRITON_INFER=3` is refused. The first
+  export runs a parity gate on the run's own structure (|ΔE| ≤ 1e-6 eV/atom,
+  max|ΔF| ≤ 1e-4 eV/Å) and refuses the run on failure. `frozen` supports only
+  DPA4, DPA4C and DPA-4.5 checkpoints (DPA-3.1 is refused by descriptor type);
+  a user-supplied `.pt2` is never accepted as `MODEL_PATH`. The source `.pt`
+  hash remains the model identity and the archive hash is recorded separately.
 
 mliport is MIT-licensed. The upstream software and model must be cited
 separately; see [Citations](../citations.md).

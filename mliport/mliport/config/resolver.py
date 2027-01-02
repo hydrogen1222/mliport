@@ -567,6 +567,23 @@ def resolve_config(
             if runtime_source is not None
             else "built-in defaults",
         )
+        inference_source = sources.get("dpa_inference")
+        dpa_inference = (
+            str(inference_source.value if inference_source is not None else "eager")
+            .strip()
+            .lower()
+        )
+        if dpa_inference not in {"eager", "frozen"}:
+            raise ValueError(
+                f"DPA_INFERENCE={dpa_inference!r} is invalid; choose 'eager' or "
+                "'frozen'. mliport never falls back between the two."
+            )
+        sources["dpa_inference"] = ResolvedValue(
+            dpa_inference,
+            inference_source.source
+            if inference_source is not None
+            else "built-in defaults",
+        )
     settings_path = str(settings.path) if settings and settings.path else None
 
     # ---- Split calculator vs run options. ----

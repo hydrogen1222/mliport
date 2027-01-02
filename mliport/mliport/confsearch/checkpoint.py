@@ -47,6 +47,7 @@ MODEL_IDENTITY_KEYS = (
     "dtype_effective",
     "inference_mode",
     "compile_enabled",
+    "dpa_inference",
     "direct_forces",
 )
 #: Dispersion sub-keys that are part of the identity (``dispersion.device`` is not).

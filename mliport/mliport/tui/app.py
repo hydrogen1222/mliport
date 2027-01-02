@@ -196,6 +196,7 @@ class MliportApp(App):
             # None means "use the CLI default": DPA_RUNTIME=current.  The TUI
             # never selects a runtime on the user's behalf.
             "dpa_runtime": None,
+            "dpa_inference": None,
             "output_dir": "./results",
             "job_name": None,
             # OPT options

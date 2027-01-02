@@ -25,6 +25,7 @@ IDENTITY_KEYS = (
     "dtype_effective",
     "inference_mode",
     "dpa_runtime",
+    "dpa_inference",
     "checkpoint_tensors_verified",
     "compile_enabled",
     "actual_device_type",

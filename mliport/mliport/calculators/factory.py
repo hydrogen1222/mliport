@@ -205,6 +205,7 @@ class CalculatorFactory:
                 task=normalized_task,
                 head=kwargs.get("head"),
                 dpa_runtime=kwargs.get("dpa_runtime", "current"),
+                dpa_inference=kwargs.get("dpa_inference", "eager"),
             )
         elif m_type == "grace":
             from mliport.calculators.grace_calc import (

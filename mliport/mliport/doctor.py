@@ -409,6 +409,7 @@ def _model_probe(
     structure_path: Path | None = None,
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -420,6 +421,7 @@ def _model_probe(
         "engine": engine,
         "probe_engine": probe_engine,
         "dpa_runtime": runtime,
+        "dpa_inference": dpa_inference,
         "device": probe_device,
         "model_path": str(model_path.resolve()),
         "task": task,
@@ -449,6 +451,8 @@ try:
         options["default_dtype"] = request["default_dtype"]
     if request["probe_engine"] == "dpa" and request["dpa_runtime"]:
         options["dpa_runtime"] = request["dpa_runtime"]
+    if request["probe_engine"] == "dpa" and request.get("dpa_inference"):
+        options["dpa_inference"] = request["dpa_inference"]
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -467,6 +471,7 @@ try:
         available_heads=info.get("available_heads", []),
         model_precision=info.get("model_precision", info.get("default_dtype")),
         dpa_runtime=info.get("dpa_runtime"),
+        dpa_inference=info.get("dpa_inference"),
         deepmd_version=info.get("deepmd_version"),
     )
     if request["structure_path"] is not None:
@@ -747,6 +752,7 @@ def run_diagnostics(
     structure_path: str | Path | None = None,
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -760,6 +766,7 @@ def run_diagnostics(
         default_dtype: MACE dtype used for the model probe.
         dpa_runtime: ``current``/``legacy`` for DPA probes; ``dpa-legacy``
             selects ``legacy`` automatically.
+        dpa_inference: ``eager``/``frozen`` for DPA probes.
 
     Returns:
         Tuple of (results list, number of failures).
@@ -1452,6 +1459,7 @@ def run_diagnostics(
                 structure_path=structure,
                 default_dtype=default_dtype,
                 dpa_runtime=dpa_runtime,
+                dpa_inference=dpa_inference,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]

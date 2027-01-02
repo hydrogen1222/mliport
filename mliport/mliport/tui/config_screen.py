@@ -212,6 +212,22 @@ class ConfigScreen(Screen):
                     id="dpa-runtime-select",
                 )
 
+                dpa_inference = self.app.get_config("dpa_inference")
+                yield Label(
+                    "DPA Inference (blank = CLI default 'eager'):",
+                    id="dpa-inference-label",
+                )
+                yield Select(
+                    options=[
+                        ("eager (direct .pt inference)", "eager"),
+                        ("frozen (cached compiled .pt2 archive)", "frozen"),
+                    ],
+                    prompt="Use the CLI default (eager)",
+                    value=dpa_inference or Select.NULL,
+                    allow_blank=True,
+                    id="dpa-inference-select",
+                )
+
                 yield Label(
                     "NEP Runtime (required for NEP; never inferred):",
                     id="nep-runtime-label",
@@ -1344,8 +1360,7 @@ class ConfigScreen(Screen):
                 np.count_nonzero(np.asarray(endpoint.image_shifts).any(axis=1))
             )
             lines.append(
-                f"Winding: present (explicit lattice shifts on "
-                f"{shifted_atoms} atoms)"
+                f"Winding: present (explicit lattice shifts on {shifted_atoms} atoms)"
             )
         else:
             lines.append("Winding: none")
@@ -1513,6 +1528,16 @@ class ConfigScreen(Screen):
             self.app.update_config("dpa_runtime", runtime)
         else:
             self.app.update_config("dpa_runtime", None)
+        if model_type == "dpa":
+            inference_select = self.query_one("#dpa-inference-select", Select)
+            inference = (
+                None
+                if inference_select.value is Select.NULL
+                else str(inference_select.value)
+            )
+            self.app.update_config("dpa_inference", inference)
+        else:
+            self.app.update_config("dpa_inference", None)
         if model_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
                 normalize_device_for_nep,

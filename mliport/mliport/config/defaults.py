@@ -179,7 +179,9 @@ BUILTIN_DEFAULTS: dict[str, dict[str, Any]] = {
         "default_dtype": "float64",
         "head": None,
     },
-    "calculator.dpa": {},
+    "calculator.dpa": {
+        "dpa_inference": "eager",
+    },
     "calculator.grace": {
         # TensorFlow otherwise commonly reserves nearly all visible VRAM.
         "gpu_memory_growth": True,
@@ -278,6 +280,7 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
     elif normalized == "dpa":
         lines.append("TASK = bulk")
         lines.append("HEAD = Omat24  # branch of the multi-task checkpoint")
+        lines.append("# DPA_INFERENCE = eager  # eager | frozen (DPA4/DPA4C/DPA-4.5)")
     elif normalized == "grace":
         lines.append("TASK = bulk")
         lines.append("# Optional GRACE fields:")

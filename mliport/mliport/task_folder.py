@@ -197,6 +197,7 @@ def incar_text_for(
     task: str | None = None,
     head: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     device: str | None = None,
 ) -> str:
     """The template for ``calc_type`` with the chosen model filled in.
@@ -249,6 +250,8 @@ def incar_text_for(
             seen_model_path = True
             if engine == "dpa" and dpa_runtime:
                 lines.append(f"DPA_RUNTIME = {dpa_runtime}")
+            if engine == "dpa" and dpa_inference:
+                lines.append(f"DPA_INFERENCE = {dpa_inference}")
             if head and not template_has_active_head:
                 lines.append(f"HEAD = {head.strip()}")
             continue
@@ -289,6 +292,7 @@ def create_task_folder(
     task: str | None = None,
     head: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     device: str | None = None,
     overwrite: bool = False,
 ) -> TaskFolder:
@@ -350,6 +354,7 @@ def create_task_folder(
         task=task,
         head=head,
         dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
         device=device,
     )
     structure_copy = folder / target_name

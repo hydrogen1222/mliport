@@ -88,6 +88,7 @@ def _build_api_cli(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
 ) -> dict[str, Any]:
     """Collect non-None API kwargs into a canonical option dict for the resolver."""
     cli: dict[str, Any] = {}
@@ -100,6 +101,7 @@ def _build_api_cli(
         ("head", head),
         ("nep_runtime", nep_runtime),
         ("dpa_runtime", dpa_runtime),
+        ("dpa_inference", dpa_inference),
         ("nep_gpumd_command", nep_gpumd_command),
     ):
         if value is not None:
@@ -204,6 +206,7 @@ def run_single_point(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -270,6 +273,8 @@ def run_single_point(
         kwargs,
         nep_runtime=nep_runtime,
         nep_gpumd_command=nep_gpumd_command,
+        dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
     )
     config = _api_resolve(
         "sp",
@@ -313,6 +318,7 @@ def run_optimization(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -397,6 +403,8 @@ def run_optimization(
         extra,
         nep_runtime=nep_runtime,
         nep_gpumd_command=nep_gpumd_command,
+        dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
     )
     config = _api_resolve(
         "opt",
@@ -447,6 +455,7 @@ def run_md(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     overwrite: bool = False,
@@ -555,6 +564,8 @@ def run_md(
         extra,
         nep_runtime=nep_runtime,
         nep_gpumd_command=nep_gpumd_command,
+        dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
     )
     config = _api_resolve(
         "md",
@@ -613,6 +624,7 @@ def run_confsearch(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     **kwargs: Any,
@@ -691,6 +703,8 @@ def run_confsearch(
         extra,
         nep_runtime=nep_runtime,
         nep_gpumd_command=nep_gpumd_command,
+        dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
     )
     config, resolved = _api_resolve_full(
         "confsearch",
@@ -757,6 +771,7 @@ def run_neb(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     **kwargs,
@@ -845,6 +860,8 @@ def run_neb(
         extra,
         nep_runtime=nep_runtime,
         nep_gpumd_command=nep_gpumd_command,
+        dpa_runtime=dpa_runtime,
+        dpa_inference=dpa_inference,
     )
     config, resolved = _api_resolve_full(
         "neb",
@@ -894,6 +911,7 @@ def calculate_energy(
     nep_runtime: str | None = None,
     nep_gpumd_command: str | None = None,
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
     profile: str | None = None,
     strict_config: bool | None = None,
     output_dir: str | Path | None = None,
@@ -964,6 +982,7 @@ def calculate_energy(
                 head=head,
                 nep_runtime=nep_runtime,
                 dpa_runtime=dpa_runtime,
+                dpa_inference=dpa_inference,
                 nep_gpumd_command=nep_gpumd_command,
                 profile=profile,
                 strict_config=strict_config,
@@ -986,6 +1005,7 @@ def calculate_energy(
             head=head,
             nep_runtime=nep_runtime,
             dpa_runtime=dpa_runtime,
+            dpa_inference=dpa_inference,
             nep_gpumd_command=nep_gpumd_command,
             profile=profile,
             strict_config=strict_config,
@@ -1006,6 +1026,7 @@ def calculate_energy(
             head=head,
             nep_runtime=nep_runtime,
             dpa_runtime=dpa_runtime,
+            dpa_inference=dpa_inference,
             nep_gpumd_command=nep_gpumd_command,
             profile=profile,
             strict_config=strict_config,
@@ -1018,8 +1039,8 @@ def calculate_energy(
 
 __all__ = [
     "calculate_energy",
-    "run_md",
     "run_confsearch",
+    "run_md",
     "run_neb",
     "run_optimization",
     "run_single_point",

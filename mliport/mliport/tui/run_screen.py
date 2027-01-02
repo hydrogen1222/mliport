@@ -193,6 +193,7 @@ class RunScreen(Screen):
             "default_dtype",
             "head",
             "dpa_runtime",
+            "dpa_inference",
             "nep_runtime",
             "nep_gpumd_command",
             "d3",

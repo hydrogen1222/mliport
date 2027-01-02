@@ -94,6 +94,12 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["current", "legacy"],
         help="DPA environment: 'current' (default) or 'legacy' (.venv-dpa-legacy)",
     )
+    parser.add_argument(
+        "--dpa-inference",
+        dest="dpa_inference",
+        choices=["eager", "frozen"],
+        help="DPA inference path: 'eager' (default) or 'frozen'",
+    )
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument(
         "--full", action="store_true", help="Also run 10 MD steps and a five-image NEB"
@@ -187,8 +193,7 @@ def device_identity(requested: str, info: dict) -> dict:
     actual_index = info.get("actual_device_logical_index")
     if actual_index is not None and int(actual_index) != expected_index:
         raise RuntimeError(
-            f"Requested {requested} but the model tensors are on "
-            f"cuda:{actual_index}"
+            f"Requested {requested} but the model tensors are on cuda:{actual_index}"
         )
     return report
 
@@ -288,6 +293,7 @@ def main(argv: list[str] | None = None) -> None:
         "dpa": {
             "head": args.head,
             **({"dpa_runtime": args.dpa_runtime} if args.dpa_runtime else {}),
+            **({"dpa_inference": args.dpa_inference} if args.dpa_inference else {}),
         },
         "grace": {
             "neighbor_cache": not args.no_cache,

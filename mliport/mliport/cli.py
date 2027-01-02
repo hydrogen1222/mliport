@@ -308,6 +308,18 @@ Examples:
             ),
         )
         p.add_argument(
+            "--dpa-inference",
+            dest="dpa_inference",
+            type=str,
+            default=None,
+            choices=["eager", "frozen"],
+            help=(
+                "DPA inference path: 'eager' loads the .pt checkpoint directly "
+                "(default) or 'frozen' uses a cached compiled .pt2 archive "
+                "(DPA4/DPA4C/DPA-4.5 only)."
+            ),
+        )
+        p.add_argument(
             "--nep-runtime",
             dest="nep_runtime",
             type=str,
@@ -541,7 +553,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     sp_parser.add_argument(
         "--task",
@@ -600,7 +612,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     opt_parser.add_argument(
         "--task",
@@ -691,7 +703,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     md_parser.add_argument(
         "--task",
@@ -1260,7 +1272,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     batch_parser.add_argument(
         "--task",
@@ -2026,6 +2038,14 @@ Examples:
         ),
     )
     doctor_parser.add_argument(
+        "--dpa-inference",
+        dest="dpa_inference",
+        type=str,
+        default=None,
+        choices=["eager", "frozen"],
+        help="DPA inference path for the model probe: eager (default) or frozen.",
+    )
+    doctor_parser.add_argument(
         "--dtype",
         dest="default_dtype",
         choices=["float32", "float64"],
@@ -2200,6 +2220,7 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
         "default_dtype",
         "head",
         "dpa_runtime",
+        "dpa_inference",
         "nep_runtime",
         "nep_gpumd_command",
         "d3",
@@ -3660,6 +3681,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         structure_path=args.structure,
         default_dtype=args.default_dtype,
         dpa_runtime=getattr(args, "dpa_runtime", None),
+        dpa_inference=getattr(args, "dpa_inference", None),
     )
     if getattr(args, "json", False):
         payload = {
