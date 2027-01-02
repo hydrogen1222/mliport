@@ -415,3 +415,28 @@ def _thermo_fixture_with_kinetic_stress() -> dict[str, float]:
         "PE": -257.56727934,
         "sxx": 31.335537171,
     }
+
+
+def test_optimization_result_uses_final_fmax_only_step(tmp_path):
+    """GPUMD prints the converged final step without repeating total_potential."""
+    path = _write_opt_case(
+        tmp_path,
+        forces="0.04000000 0.0 0.0 0.0 0.0 0.0",
+        tolerance=0.05,
+        stdout_fmax=0.06,
+    )
+    # Replace the synthetic log with the real GPUMD/WPE ending: the last
+    # step reports only f_max when it has already printed energy earlier.
+    (tmp_path / "stdout.log").write_text(
+        "Energy minimization started.\n"
+        "    step 0: total_potential = -1.9 eV, f_max = 1.0 eV/A.\n"
+        "    step 15: total_potential = -2.0 eV, f_max = 0.06 eV/A.\n"
+        "    step 20: f_max = 0.04 eV/A.\n"
+        "Energy minimization finished.\n",
+        encoding="utf-8",
+    )
+    result = optimization_result(path, force_tolerance=0.05, max_steps=100)
+    assert result["nsteps"] == 20
+    assert result["native_fmax_eV_A"] == pytest.approx(0.04)
+    assert result["converged"] is True
+    assert result["max_steps_reached"] is False
