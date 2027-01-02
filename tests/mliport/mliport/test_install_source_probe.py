@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import io
+import os
 import socket
+import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -503,19 +507,147 @@ def test_github_precheck_skips_only_the_blocked_engine(monkeypatch, tmp_path, ca
     err = capsys.readouterr().err
     assert "http.https://github.com.proxy http://127.0.0.1:<port>" in err
     assert "--github-mirror <prefix>" in err
-    cli._drop_engines(plan, set(skipped))
-    assert [step.engine for step in plan.steps] == ["mace"]
 
 
-def test_github_mirror_env_uses_instead_of_through_git_config():
+def _rewritten(url: str, prefix: str) -> str:
     from mliport.install import cli
 
-    env = cli._git_mirror_env("https://ghproxy.example/https://github.com/")
-    assert env["GIT_CONFIG_KEY_0"].startswith("url.https://ghproxy.example/")
-    assert env["GIT_CONFIG_KEY_0"].endswith(".insteadOf")
-    assert env["GIT_CONFIG_VALUE_0"] == "https://github.com/"
-    assert env["GIT_CONFIG_KEY_1"].endswith(".insteadOf")
-    assert env["GIT_CONFIG_VALUE_1"] == "https://gitlab.com/"
+    env = {**os.environ, **cli._git_mirror_env(prefix)}
+    return subprocess.run(
+        ["git", "ls-remote", "--get-url", url],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+
+
+def test_github_mirror_rewrites_github_and_leaves_gitlab_alone():
+    prefix = "https://ghproxy.example/https://github.com/"
+    assert _rewritten("https://github.com/a/b.git", prefix) == f"{prefix}a/b.git"
+    calorine = "https://gitlab.com/materials-modeling/calorine.git"
+    assert _rewritten(calorine, prefix) == calorine
+
+
+def test_github_mirror_keeps_git_config_already_in_the_environment():
+    from mliport.install import cli
+
+    env = cli._git_mirror_env("https://mirror.example", {"GIT_CONFIG_COUNT": "2"})
+    assert env == {
+        "GIT_CONFIG_COUNT": "3",
+        "GIT_CONFIG_KEY_2": "url.https://mirror.example/.insteadOf",
+        "GIT_CONFIG_VALUE_2": "https://github.com/",
+    }
+
+
+def test_plan_without_pypi_pins_still_selects_a_mirror(monkeypatch):
+    """NEP alone pins nothing on PyPI, but its dependencies need an index."""
+    from mliport.install import cli, sources
+    from mliport.install.plan import generate_plan
+
+    checked = []
+
+    def check(candidate, pins, timeout):
+        checked.append(list(pins))
+        return ProbeResult(
+            "pypi",
+            candidate.name,
+            candidate.label,
+            candidate.url,
+            index_url=candidate.url,
+            file_host=f"{candidate.name}.example",
+            usable=candidate.name == "tuna",
+        )
+
+    def measure(row, time_limit, max_bytes):
+        row.speed_bps, row.estimated_seconds = 1e7, 1.0
+
+    monkeypatch.setattr(sources, "_check_pypi_candidate", check)
+    monkeypatch.setattr(sources, "_measure_row", measure)
+    seed = generate_plan(
+        None, engines=("nep",), source="china", python_version="3.12", device="cpu"
+    )
+    assert seed.pypi_pins == []
+
+    profile, _detail, _fallbacks = cli._selected_source_and_fallbacks(
+        seed, interactive=False
+    )
+
+    assert checked[0] == [("numpy", "2.2.6")]
+    assert profile.pypi_index == "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple"
+
+
+def test_step_output_is_shown_while_the_step_runs(monkeypatch, tmp_path):
+    """A 15-minute download must not look like a hang."""
+    from mliport.install import cli
+
+    shown = io.StringIO()
+    seen_before_exit = []
+    flag = tmp_path / "seen"
+    script = (
+        "import sys, time, pathlib; "
+        "print('Downloading torch', file=sys.stderr, flush=True); "
+        "end = time.time() + 10\n"
+        "while time.time() < end and not pathlib.Path(sys.argv[1]).exists(): "
+        "time.sleep(0.01)\n"
+        "sys.exit(0 if pathlib.Path(sys.argv[1]).exists() else 3)"
+    )
+
+    class Stream(io.StringIO):
+        def write(self, text):
+            seen_before_exit.append(text)
+            flag.touch()
+            return shown.write(text)
+
+    monkeypatch.setattr(cli.sys, "stderr", Stream())
+    result = cli._run_subprocess(
+        [sys.executable, "-c", script, str(flag)], tmp_path, dict(os.environ)
+    )
+    assert result.returncode == 0
+    assert "Downloading torch" in shown.getvalue()
+    assert "Downloading torch" in result.stderr
+
+
+@pytest.mark.parametrize("order", [("hyff", "mace"), ("mace", "hyff")])
+def test_skipped_engine_leaves_the_shared_environment_usable(
+    monkeypatch, tmp_path, order
+):
+    """The first engine owns the venv steps; skipping it must not drop them."""
+    from mliport.install import cli
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "detect_gpus", lambda: None)
+    ran = []
+
+    def fake_step(argv, cwd, env):
+        ran.append(" ".join(argv))
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(cli, "_run_subprocess", fake_step)
+    monkeypatch.setattr(
+        cli, "_github_precheck", lambda plan, env, prefix: {"hyff": "unreachable"}
+    )
+    code = cli.main(
+        [
+            "--engines",
+            *order,
+            "--device",
+            "cpu",
+            "--source",
+            "official",
+            "--skip-doctor",
+            "--non-interactive",
+            "--clean",
+        ]
+    )
+    assert code == 1  # hyff is reported as skipped
+    assert "rmtree" in ran[0] and ran[0].endswith(".venv-mace")
+    assert ran[1].startswith("uv venv") and ".venv-mace" in ran[1]
+    assert any("torch==2.8.0+cpu" in line for line in ran)
+    assert any("mace-torch==0.3.17" in line for line in ran)
+    assert not any("Hyra-results" in line for line in ran)
+    inventory = next(line for line in ran if "install.inventory" in line)
+    assert "--allow-absent" in inventory and "hyff" in inventory
 
 
 def test_benchmark_sources_prints_table_and_exits(monkeypatch, capsys):

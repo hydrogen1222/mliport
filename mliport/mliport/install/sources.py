@@ -308,6 +308,11 @@ MEASURE_TIME_LIMIT_S = 2.0
 MEASURE_MAX_BYTES = 20 * 1024 * 1024
 PROBE_TOTAL_BUDGET_S = 40.0
 
+#: Measured when the plan pins nothing on PyPI (NEP alone: Calorine comes from
+#: a git commit). Its remaining dependencies still need an index, so "no pins"
+#: must not mean "no mirror".
+PROBE_PIN_WITHOUT_PINS = "numpy==2.2.6"
+
 
 @dataclass(frozen=True)
 class MirrorCandidate:
@@ -870,7 +875,11 @@ def probe_sources(
     pytorch_candidates = (
         PYTORCH_MIRROR_CANDIDATES if pytorch_candidates is None else pytorch_candidates
     )
-    parsed_pypi = [item for pin in pypi_pins if (item := _parse_pin(pin))]
+    parsed_pypi = [
+        item
+        for pin in (pypi_pins or (PROBE_PIN_WITHOUT_PINS,))
+        if (item := _parse_pin(pin))
+    ]
     parsed_torch = []
     for pin in torch_pins:
         item = _parse_pin(pin)

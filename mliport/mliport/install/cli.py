@@ -18,14 +18,18 @@ interpreter for this module (so it does not depend on the system ``python3``).
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import os
 import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+from threading import Thread
+from typing import TextIO
+from urllib.parse import urlsplit
 
 from mliport.install import sources as source_mod
 from mliport.install.compatibility import ALL_BACKENDS, BackendSpec
@@ -34,6 +38,7 @@ from mliport.install.launcher import launcher_path
 from mliport.install.plan import (
     InstallPlan,
     InstallPlanError,
+    InstallStep,
     generate_plan,
     normalize_engines,
     render_plan_shell,
@@ -109,8 +114,9 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         metavar="PREFIX",
         help=(
-            "Prefix for a GitHub/GitLab mirror, passed to git for child "
-            "processes only as url.<PREFIX>.insteadOf."
+            "URL prefix that replaces https://github.com/ for child git "
+            "processes only (url.<PREFIX>.insteadOf), for example "
+            "https://<proxy>/https://github.com/. GitLab is not rewritten."
         ),
     )
     p.add_argument(
@@ -295,11 +301,11 @@ def _selected_source_and_fallbacks(
     results = source_mod.probe_sources(plan.pypi_pins, plan.torch_pins)
     pypi_rows = _usable_rows(results, "pypi")
     torch_rows = _usable_rows(results, "pytorch")
-    if plan.pypi_pins and not pypi_rows:
+    if not pypi_rows:
         raise InstallPlanError(
             "No usable PyPI mirror found for the pinned packages "
-            f"({', '.join(plan.pypi_pins)}). Re-run with --source official "
-            "or choose an explicit profile."
+            f"({', '.join(plan.pypi_pins) or source_mod.PROBE_PIN_WITHOUT_PINS}). "
+            "Re-run with --source official or choose an explicit profile."
         )
     if plan.torch_pins and not torch_rows:
         raise InstallPlanError(
@@ -402,15 +408,25 @@ def _check_existing_venvs(plan: InstallPlan, python_version: str) -> int:
     return 2 if refused else 0
 
 
-def _git_mirror_env(prefix: str | None) -> dict[str, str]:
+def _git_mirror_env(
+    prefix: str | None, env: Mapping[str, str] | None = None
+) -> dict[str, str]:
+    """``GIT_CONFIG_*`` entries that send ``github.com`` URLs to ``prefix``.
+
+    Only GitHub is rewritten: a GitHub mirror does not serve GitLab projects,
+    so mapping ``gitlab.com`` onto the same prefix would ask the mirror for a
+    repository that is not there. Entries already present in ``env`` are kept.
+    """
     if not prefix:
         return {}
-    hosts = ("https://github.com/", "https://gitlab.com/")
-    env: dict[str, str] = {"GIT_CONFIG_COUNT": str(len(hosts))}
-    for index, host in enumerate(hosts):
-        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{prefix}.insteadOf"
-        env[f"GIT_CONFIG_VALUE_{index}"] = host
-    return env
+    base = prefix if prefix.endswith("/") else f"{prefix}/"
+    present = str((env or {}).get("GIT_CONFIG_COUNT", "")).strip()
+    index = int(present) if present.isdigit() else 0
+    return {
+        "GIT_CONFIG_COUNT": str(index + 1),
+        f"GIT_CONFIG_KEY_{index}": f"url.{base}.insteadOf",
+        f"GIT_CONFIG_VALUE_{index}": "https://github.com/",
+    }
 
 
 def _git_requirement_url(arg: str) -> str | None:
@@ -441,7 +457,7 @@ def _github_precheck(
                     bucket.append(url)
     skipped: dict[str, str] = {}
     git_env = dict(env)
-    git_env.update(_git_mirror_env(mirror_prefix))
+    git_env.update(_git_mirror_env(mirror_prefix, git_env))
     for engine, urls in requirements.items():
         for url in urls:
             reason = ""
@@ -465,28 +481,48 @@ def _github_precheck(
             if not reason:
                 continue
             skipped[engine] = f"git repository unreachable: {reason.splitlines()[-1]}"
+            host = urlsplit(url).hostname or "github.com"
             print(
-                f"[mliport] ERROR: GitHub/GitLab check failed for {engine} "
+                f"[mliport] ERROR: git repository check failed for {engine} "
                 f"({url}): {reason.splitlines()[-1]}",
                 file=sys.stderr,
             )
+            ways_out = [
+                f"a proxy for {host} only: git config --global "
+                f"http.https://{host}.proxy http://127.0.0.1:<port>"
+            ]
+            if host == "github.com":
+                ways_out.append(
+                    "--github-mirror <prefix> (passed to git for child "
+                    "processes only via url.<prefix>.insteadOf)"
+                )
             print(
-                "[mliport] Skipping engine "
-                f"{engine}. Two ways out:\n"
-                "  1) a proxy for GitHub only: git config --global "
-                "http.https://github.com.proxy http://127.0.0.1:<port>\n"
-                "  2) --github-mirror <prefix> (passed to git for child "
-                "processes only via url.<prefix>.insteadOf)",
+                f"[mliport] Skipping engine {engine}. Ways out:\n"
+                + "\n".join(
+                    f"  {number}) {text}" for number, text in enumerate(ways_out, 1)
+                ),
                 file=sys.stderr,
             )
             break
     return skipped
 
 
-def _drop_engines(plan: InstallPlan, engines: set[str]) -> None:
-    if not engines:
-        return
-    plan.steps = [step for step in plan.steps if step.engine not in engines]
+def _with_environment_steps_of(
+    original: InstallPlan, reduced: InstallPlan
+) -> list[InstallStep]:
+    """Steps of ``reduced`` with the ``--clean`` and venv wording of ``original``."""
+    cleaning = {s.venv_name: s for s in original.steps if s.stage == "clean"}
+    creating = {s.venv_name: s for s in original.steps if s.stage == "venv"}
+    steps: list[InstallStep] = []
+    for step in reduced.steps:
+        if step.stage == "venv":
+            if step.venv_name in cleaning:
+                clean = cleaning[step.venv_name]
+                clean.engine = step.engine  # its first owner may be the skipped one
+                steps.append(clean)
+            step.description = creating[step.venv_name].description
+        steps.append(step)
+    return steps
 
 
 _NETWORK_ERROR_HINTS = (
@@ -520,26 +556,69 @@ def _is_network_error(result) -> bool:
     return any(hint in text for hint in _NETWORK_ERROR_HINTS)
 
 
+#: Output kept per step for the network-failure check; the rest is only shown.
+_KEPT_OUTPUT_BYTES = 64 * 1024
+
+
+def _output_channel(stream: TextIO) -> tuple[int, int]:
+    """``(read_fd, write_fd)`` for a child's stderr.
+
+    uv draws its download progress only on a terminal, so a pseudo-terminal of
+    the same size is used when ours is one.
+    """
+    if os.name == "posix" and stream.isatty():
+        try:
+            import fcntl  # noqa: PLC0415
+            import pty  # noqa: PLC0415
+            import termios  # noqa: PLC0415
+
+            read_fd, write_fd = pty.openpty()
+            size = fcntl.ioctl(stream.fileno(), termios.TIOCGWINSZ, b"\0" * 8)
+            fcntl.ioctl(write_fd, termios.TIOCSWINSZ, size)
+            return read_fd, write_fd
+        except (ImportError, OSError, ValueError):
+            pass
+    return os.pipe()
+
+
 def _run_subprocess(argv: list[str], cwd: Path, env: dict[str, str]):
-    result = subprocess.run(
-        argv,
-        cwd=cwd,
-        env=env,
-        shell=False,
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    stdout = getattr(result, "stdout", "") or ""
-    stderr = getattr(result, "stderr", "") or ""
-    if stdout:
-        print(stdout, end="" if stdout.endswith("\n") else "\n")
-    if stderr:
-        print(
-            stderr,
-            end="" if stderr.endswith("\n") else "\n",
-            file=sys.stderr,
+    """Run one step, showing its output as it appears.
+
+    stdout is inherited. stderr is copied to ours while the step runs and its
+    tail is returned as ``stderr``, which is what the retry decision reads.
+    """
+    sys.stdout.flush()
+    sys.stderr.flush()
+    read_fd, write_fd = _output_channel(sys.stderr)
+    tail = bytearray()
+    decoder = codecs.getincrementaldecoder("utf-8")("replace")
+
+    def forward() -> None:
+        while True:
+            try:
+                block = os.read(read_fd, 4096)
+            except OSError:  # a closed pseudo-terminal ends with EIO
+                return
+            if not block:
+                return
+            sys.stderr.write(decoder.decode(block))
+            sys.stderr.flush()
+            tail.extend(block)
+            del tail[:-_KEPT_OUTPUT_BYTES]
+
+    reader = Thread(target=forward, daemon=True)
+    reader.start()
+    try:
+        result = subprocess.run(
+            argv, cwd=cwd, env=env, shell=False, check=False, stderr=write_fd
         )
+    finally:
+        os.close(write_fd)
+        # A grandchild that outlives the step may hold the channel open.
+        reader.join(timeout=5)
+        if not reader.is_alive():
+            os.close(read_fd)
+    result.stderr = tail.decode("utf-8", errors="replace")
     return result
 
 
@@ -683,7 +762,7 @@ def _execute_plan(
     active_index = {"pypi": 0, "pytorch": 0}
 
     failed_envs: set[str] = set()
-    git_env = _git_mirror_env(args.github_mirror)
+    git_env = _git_mirror_env(args.github_mirror, env)
 
     for index, step in enumerate(plan.steps):
         if step.engine in skipped:
@@ -861,7 +940,24 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     skipped = _github_precheck(plan, env, args.github_mirror)
-    _drop_engines(plan, set(skipped))
+    if skipped:
+        # Plan again instead of deleting steps: in a shared environment the
+        # first engine also owns the venv, constraint and framework steps that
+        # the remaining engine needs.
+        remaining = [engine for engine in engine_list if engine not in skipped]
+        if remaining:
+            reduced = generate_plan(
+                gpus=gpus,
+                engines=remaining,
+                source=effective_source,
+                python_version=args.python,
+                device=args.device,
+                clean=False,
+                verify=not args.skip_doctor,
+            )
+            plan.steps = _with_environment_steps_of(plan, reduced)
+        else:
+            plan.steps = []
 
     failures, engine_status = _execute_plan(
         plan,

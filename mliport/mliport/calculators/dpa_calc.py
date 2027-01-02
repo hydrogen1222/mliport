@@ -837,6 +837,9 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 else system_changes,
             )
             eager.results = dict(frozen.results)
+            # ASE compares this copy with the next request. Without it every
+            # property of an unchanged structure would be computed again.
+            eager.atoms = None if target is None else target.copy()
 
         eager.calculate = lazy
 

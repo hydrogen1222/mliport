@@ -101,7 +101,7 @@ uv run --no-project --with packaging --python 3.12 -- python -m mliport.install 
 | `--source offline` | 使用预先准备的 wheel 缓存 |
 | `--source china` | 测量大陆 PyPI 与 PyTorch 镜像并选择最快者（终端回车接受；`--non-interactive` 直接取最快） |
 | `--benchmark-sources` | 打印镜像测速表后退出，不安装 |
-| `--github-mirror PREFIX` | 通过 `url.PREFIX.insteadOf` 仅为子进程重写 GitHub/GitLab 地址 |
+| `--github-mirror PREFIX` | 仅对子进程的 git，用 `PREFIX` 替换 `https://github.com/`（`url.PREFIX.insteadOf`），例如 `https://<代理>/https://github.com/`。不改写 GitLab（NEP 的 Calorine 在 GitLab） |
 
 ## NEP：可选后端
 

@@ -7,6 +7,7 @@ import sys
 import types
 from typing import ClassVar
 
+import numpy as np
 import pytest
 
 from mliport.calculators.dpa_calc import DPACalculatorWrapper
@@ -67,7 +68,7 @@ def _install_fake_deepmd(monkeypatch, *, weight, frozen_energy_offset=0.0):
             self.results = {
                 "energy": float(energy),
                 "forces": forces.numpy(),
-                "stress": [0.0] * 6,
+                "stress": np.zeros(6),
             }
 
         def close(self):
@@ -141,6 +142,33 @@ def test_frozen_first_export_parity_and_cache_hit(tmp_path, monkeypatch):
     atoms2.calc = calc2
     assert atoms2.get_potential_energy() == pytest.approx(energy)
     assert len([item for item in created if item.is_frozen]) >= before
+
+
+def test_first_export_run_computes_each_structure_once(tmp_path, monkeypatch):
+    """Energy, forces and stress of one structure are one evaluation."""
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    path, weight = _make_checkpoint(tmp_path)
+    created = _install_fake_deepmd(monkeypatch, weight=weight)
+    wrapper = DPACalculatorWrapper(path, device="cpu", dpa_inference="frozen")
+    atoms = _atoms()
+    atoms.calc = wrapper.get_calculator()
+    atoms.get_potential_energy()  # exports and checks parity
+    frozen = created[-1]
+    calls = []
+    calculate = frozen.calculate
+    monkeypatch.setattr(
+        frozen,
+        "calculate",
+        lambda *args, **kwargs: (calls.append(1), calculate(*args, **kwargs)),
+    )
+
+    for shift in (0.1, 0.2):
+        atoms.positions[0, 0] = shift
+        atoms.get_potential_energy()
+        atoms.get_forces()
+        atoms.get_stress()
+
+    assert len(calls) == 2
 
 
 def test_frozen_parity_failure_refuses_run_and_leaves_no_cache(tmp_path, monkeypatch):

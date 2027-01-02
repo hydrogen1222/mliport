@@ -128,7 +128,7 @@ unreachable that engine is skipped and the two ways out (a GitHub proxy or
 | `--source offline` | Use a prepared wheel cache instead of downloading |
 | `--source china` | Measure mainland PyPI and PyTorch mirrors, then use the fastest (Enter accepts in a terminal; `--non-interactive` takes the fastest) |
 | `--benchmark-sources` | Print the mirror probe table and exit without installing |
-| `--github-mirror PREFIX` | Rewrite GitHub/GitLab URLs for child git processes through `url.PREFIX.insteadOf` |
+| `--github-mirror PREFIX` | Put `PREFIX` in place of `https://github.com/` for child git processes (`url.PREFIX.insteadOf`), e.g. `https://<proxy>/https://github.com/`. GitLab (Calorine, for NEP) is not rewritten |
 
 ## NEP: an opt-in backend
 

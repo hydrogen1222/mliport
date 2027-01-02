@@ -51,7 +51,9 @@ fail() {
 }
 
 command -v make >/dev/null 2>&1 || fail "make is required to build GPUMD"
-command -v git >/dev/null 2>&1 || fail "git is required to clone GPUMD when --source is not given"
+if [ -z "$SOURCE_DIR" ] && ! command -v git >/dev/null 2>&1; then
+    fail "git is required to clone GPUMD when --source is not given"
+fi
 if ! command -v nvcc >/dev/null 2>&1; then
     fail "nvcc (CUDA toolkit) not found on PATH. Install a CUDA toolkit (V100/sm_70 needs CUDA 12.x) and put nvcc on PATH."
 fi
@@ -117,8 +119,14 @@ else
 fi
 
 make -C "$src_root/src" clean
+# Record the toolkit's library directory in the binary: a run started from the
+# TUI, the queue or another shell then finds libcublas without LD_LIBRARY_PATH.
+link_flags=""
+if [ -n "$nvidia_root" ]; then
+    link_flags="-Xlinker -rpath -Xlinker $nvidia_root/lib64"
+fi
 jobs="$( (command -v nproc >/dev/null 2>&1 && nproc) || echo 4 )"
-make -C "$src_root/src" gpumd CUDA_ARCH="-arch=$arch" -j"$jobs"
+make -C "$src_root/src" gpumd CUDA_ARCH="-arch=$arch" LDFLAGS="$link_flags" -j"$jobs"
 
 built_binary="$src_root/src/gpumd"
 [ -f "$built_binary" ] || fail "build finished without producing $built_binary"
