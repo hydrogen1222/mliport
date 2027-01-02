@@ -18,7 +18,15 @@ user's back.
 from __future__ import annotations
 
 #: Canonical backend names, in the order shown to users.
-SUPPORTED_BACKENDS: tuple[str, ...] = ("mace", "dpa", "grace", "uma", "nep")
+SUPPORTED_BACKENDS: tuple[str, ...] = (
+    "mace",
+    "dpa",
+    "grace",
+    "uma",
+    "sevennet",
+    "hyff",
+    "nep",
+)
 
 #: ``fairchem`` is an accepted synonym for the UMA runtime.
 UMA_ALIASES: frozenset[str] = frozenset({"uma", "fairchem"})
@@ -40,11 +48,14 @@ CALCULATOR_OPTION_KEYS: dict[str, frozenset[str]] = {
         {"inference_mode", "torch_num_threads", "activation_checkpointing"}
     )
     | DISPERSION_OPTION_KEYS,
-    "mace": frozenset({"default_dtype", "head"}) | DISPERSION_OPTION_KEYS,
+    "mace": frozenset({"default_dtype", "head", "accelerator"})
+    | DISPERSION_OPTION_KEYS,
     # ``dpa_runtime`` names the *environment* (current DPA-4-capable runtime or
     # the DPA-2 pre-release runtime for legacy checkpoints such as DPA-SSE).
     # Like NEP's runtime it is an explicit user decision, never inferred.
-    "dpa": frozenset({"head", "dpa_runtime"}) | DISPERSION_OPTION_KEYS,
+    "dpa": frozenset({"head", "dpa_runtime", "dpa_inference"}) | DISPERSION_OPTION_KEYS,
+    "sevennet": frozenset({"head", "accelerator"}) | DISPERSION_OPTION_KEYS,
+    "hyff": frozenset({"hyff_engine"}) | DISPERSION_OPTION_KEYS,
     "grace": frozenset(
         {
             "cpu_threads",
@@ -52,6 +63,7 @@ CALCULATOR_OPTION_KEYS: dict[str, frozenset[str]] = {
             "gpu_memory_limit_mb",
             "neighbor_cache",
             "neighbor_skin",
+            "grace_runtime",
         }
     )
     | DISPERSION_OPTION_KEYS,
@@ -72,11 +84,11 @@ ALL_CALCULATOR_OPTION_KEYS: frozenset[str] = frozenset().union(
 SHARED_OPTION_KEYS: frozenset[str] = frozenset({"torch_num_threads"})
 
 #: Backends whose CPU intra-op threads are PyTorch threads.
-TORCH_BACKENDS: frozenset[str] = frozenset({"uma", "mace", "dpa"})
+TORCH_BACKENDS: frozenset[str] = frozenset({"uma", "mace", "dpa", "sevennet", "hyff"})
 
 #: Backends whose ASE adapters cannot choose a GPU inside an existing process;
 #: they need CUDA_VISIBLE_DEVICES isolation before the framework is imported.
-PROCESS_ISOLATED_BACKENDS: frozenset[str] = frozenset({"dpa", "grace"})
+PROCESS_ISOLATED_BACKENDS: frozenset[str] = frozenset({"dpa", "grace", "hyff"})
 
 NO_BACKEND_SELECTED_MESSAGE = """No MLIP backend was selected.
 
@@ -85,6 +97,8 @@ Choose one of:
   --model-type dpa
   --model-type grace
   --model-type uma
+  --model-type sevennet
+  --model-type hyff
   --model-type nep   (also needs --nep-runtime ase|gpumd)
 
 or use a configured model alias/profile."""

@@ -4,17 +4,26 @@
 
 机器学习原子间势依赖深度学习框架（PyTorch、TensorFlow、JAX），而这些框架会锁定特定版本的 CUDA 库、NumPy 等底层包。当两个后端需要*不同*版本的同一个库时（MACE 需要 PyTorch 2.8，DPA 需要 2.11，GRACE 运行在 TensorFlow 上），把它们放在同一个环境中会产生无法解决的版本冲突。
 
-mliport 的解决方案是**为每个后端构建独立的虚拟环境**。每个环境包含 mliport 本身以及该后端的依赖栈，其中的 `mliport` 命令只能调用对应的后端。这确保了每条依赖链的清洁和每次运行的可重现性。
+mliport 按兼容的上游栈把后端组织进**虚拟环境**（七个后端共六个环境）。每个环境
+包含 mliport 本身及其所属引擎的依赖；两个引擎共用一个环境时，安装器会把两者的固定
+版本合并写入同一份约束文件，使现在安装其中一个不会在以后移动另一个的版本。环境内的
+`mliport` 命令可以调用该环境的引擎。这确保了每条依赖链的清洁和每次运行的可重现性。
 
 | 后端 | 环境 | 可运行的内容 |
 |---|---|---|
-| UMA (FAIRChem) | `.venv` | 仅 UMA 检查点 |
-| MACE | `.venv-mace` | 仅 MACE 检查点 |
+| UMA (FAIRChem) | `.venv` | UMA 与 SevenNet（共用） |
+| SevenNet | `.venv` | UMA 与 SevenNet（共用） |
+| MACE | `.venv-mace` | MACE 与 HyFF（共用） |
+| HyFF | `.venv-mace` | MACE 与 HyFF（共用） |
 | DPA (DeePMD-kit) | `.venv-dpa` | 仅 DPA 检查点 |
-| GRACE | `.venv-grace` | 仅 GRACE 检查点 |
+| GRACE | `.venv-grace` | GRACE SavedModel 或 `.npz`（TensorFlow / grace-runtime） |
 | NEP (Calorine / GPUMD) | `.venv-nep` | 仅 NEP 势函数 |
 
-你只需要安装自己使用的后端。如果只用 MACE，就只安装 MACE。
+你只需要安装自己使用的后端。如果只用 MACE，就只安装 MACE。以后要加 HyFF，运行
+`--engines hyff` 即可加入已有的 `.venv-mace`，不需要重装 MACE（或用
+`--engines mace hyff` 一起安装）。对共享环境执行 `--clean` 必须列出所有所属引擎
+（`--clean --engines mace hyff`）；只列一个会被拒绝并给出确切的重建命令。SevenNet
+以同样方式用 `--engines sevennet` 加入 UMA 的 `.venv`。
 
 ## 前置条件
 
@@ -90,6 +99,9 @@ uv run --no-project --with packaging --python 3.12 -- python -m mliport.install 
 | `--skip-doctor` | 跳过最后的验证步骤 |
 | `--python 3.12` | 强制使用特定 Python 版本（必须满足所有指定的后端） |
 | `--source offline` | 使用预先准备的 wheel 缓存 |
+| `--source china` | 测量大陆 PyPI 与 PyTorch 镜像并选择最快者（终端回车接受；`--non-interactive` 直接取最快） |
+| `--benchmark-sources` | 打印镜像测速表后退出，不安装 |
+| `--github-mirror PREFIX` | 仅对子进程的 git，用 `PREFIX` 替换 `https://github.com/`（`url.PREFIX.insteadOf`），例如 `https://<代理>/https://github.com/`。不改写 GitLab（NEP 的 Calorine 在 GitLab） |
 
 ## NEP：可选后端
 
@@ -117,11 +129,13 @@ NEP 不在默认引擎列表中，因为其原生 GPU 运行时需要单独编�
 <!-- BEGIN GENERATED: backend-matrix -->
 | 后端 | 环境 | Python | 运行时 |
 |---|---|---|---|
-| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.25.0` (torch 2.13.0) |
-| MACE | `.venv-mace` | 3.10, 3.11, 3.12, 3.13 | `mace-torch==0.3.16` (torch 2.8.0) |
-| DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit @ git+https://github.com/deepmodeling/deepmd-kit.git@0edeaef5617e9878edeb2346bf37bb6a035a4f51` (torch 2.11.0) |
-| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |
+| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.27.0` (torch 2.13.0) |
+| MACE | `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
+| DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
+| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |
 | GRACE | `.venv-grace` | 3.10, 3.11, 3.12, 3.13 | `tensorpotential==0.6.0` (tensorflow 2.20.0) |
+| SevenNet | `.venv` | 3.11, 3.12, 3.13 | `sevenn==0.13.0` (torch 2.13.0) |
+| HyFF | `.venv-mace` | 3.11, 3.12, 3.13 | `hyff @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff` (torch 2.8.0) |
 <!-- END GENERATED -->
 
 `Python` 列显示安装器对该后端接受的版本范围，是 mliport 自身 `requires-python`、后端约束和可用框架 wheel 的交集。此表由兼容性注册表自动生成。
@@ -212,6 +226,8 @@ CUDA 13 通道（`cu130`，UMA 的 torch 2.13 使用）需要 580+ 驱动，且�
 | DPA | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 |
 | NEP | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 实验性 |
 | GRACE | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 实验性 |
+| SEVENNET | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 |
+| HYFF | 实验性 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 | 需运行时冒烟测试 |
 <!-- END GENERATED -->
 
 仔细阅读表格中的状态：`experimental` 意味着上游框架未在该 GPU 系列上测试，`needs runtime smoke test` 意味着路径存在但 mliport 尚无该硬件上的实际运行记录。只有 V100 有硬件证据。详细的架构分析见[架构报告](https://github.com/hydrogen1222/mliport/blob/main/validation/compatibility/GPU_ARCHITECTURE_THEORY_REPORT.md)。
@@ -263,3 +279,5 @@ Turing 之前的 GPU 依赖 CUDA 12.6 通道。PyTorch 从 2.15 起停止发布�
 **"无法安装所有后端——版本冲突。"** 这正是独立环境存在的原因。每个后端独立安装即可；它们不需要共存于同一环境。
 
 更多安装问题见[故障排除](troubleshooting.md)。
+
+`--source china` 会把大陆镜像作为数据探测：检查索引是否列出计划锁定的确切版本、查看最终文件主机、对每个镜像做一次范围下载测速，并按预计总时间排序；PyPI 与 PyTorch 独立选择。下载步骤遇到网络错误时会用下一名镜像重试一次且不改变任何版本锁定，使用的源会记录到环境清单。Git 依赖会先做 `git ls-remote` 检查；仓库不可达时跳过该引擎，并打印两种解决办法（GitHub 代理或 `--github-mirror`）。

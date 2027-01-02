@@ -32,7 +32,7 @@ def test_exportable_eager_weights_have_actual_device_and_dtype(tmp_path):
     assert wrapper._checkpoint_tensors_verified
     # An exportable evaluator exposes an eager callable, not its weight module,
     # through get_model(). Identity must use the actual _dpmodel tensors.
-    calculator.dp.deep_eval.get_model = lambda: (lambda x: x)
+    calculator.dp.deep_eval.get_model = lambda: lambda x: x
     assert wrapper._torch_model(calculator) is model
     from mliport.devices import torch_model_identity
 
@@ -83,7 +83,7 @@ def test_only_documented_nonspin_descriptor_version_migration_is_allowed(
     model.atomic_model = torch.nn.Module()
     model.atomic_model.descriptor = torch.nn.Module()
     model.atomic_model.descriptor.register_buffer(
-        "version_tensor", torch.tensor(1.3, dtype=torch.float64)
+        "version_tensor", torch.tensor(1.5, dtype=torch.float64)
     )
     payload = torch.load(wrapper.model_path, weights_only=True)
     payload["model"]["model.Default.atomic_model.descriptor.version_tensor"] = (
@@ -96,7 +96,7 @@ def test_only_documented_nonspin_descriptor_version_migration_is_allowed(
     else:
         wrapper._validate_pt_checkpoint(calculator)
         assert wrapper._checkpoint_migrations == [
-            "upstream unbridged descriptor version 1.1 -> 1.3"
+            "upstream unbridged descriptor version 1.1 -> 1.5"
         ]
 
 
@@ -162,3 +162,122 @@ def test_tensor_load_verdict(source, loaded, reason):
         return
     with pytest.raises(RuntimeError, match=reason):
         tensor_load_verdict("t", source, loaded)
+
+
+def test_descriptor_version_migration_targets_exactly_1_5(tmp_path):
+    definition = {"type": "dpa4", "descriptor": {"type": "dpa4"}}
+    wrapper, calculator, model = _fixture(tmp_path, definition=definition)
+    model.atomic_model = torch.nn.Module()
+    model.atomic_model.descriptor = torch.nn.Module()
+    model.atomic_model.descriptor.register_buffer(
+        "version_tensor", torch.tensor(1.5, dtype=torch.float64)
+    )
+    payload = torch.load(wrapper.model_path, weights_only=True)
+    payload["model"]["model.Default.atomic_model.descriptor.version_tensor"] = (
+        torch.tensor(1.4, dtype=torch.float64)
+    )
+    torch.save(payload, wrapper.model_path)
+    wrapper._validate_pt_checkpoint(calculator)
+    assert wrapper._checkpoint_migrations == [
+        "upstream unbridged descriptor version 1.4 -> 1.5"
+    ]
+
+    # A wrong target version still fails closed.
+    (tmp_path / "second").mkdir()
+    wrapper2, calculator2, model2 = _fixture(tmp_path / "second", definition=definition)
+    model2.atomic_model = torch.nn.Module()
+    model2.atomic_model.descriptor = torch.nn.Module()
+    model2.atomic_model.descriptor.register_buffer(
+        "version_tensor", torch.tensor(1.4, dtype=torch.float64)
+    )
+    payload2 = torch.load(wrapper2.model_path, weights_only=True)
+    payload2["model"]["model.Default.atomic_model.descriptor.version_tensor"] = (
+        torch.tensor(1.1, dtype=torch.float64)
+    )
+    torch.save(payload2, wrapper2.model_path)
+    with pytest.raises(RuntimeError, match="tensor changed"):
+        wrapper2._validate_pt_checkpoint(calculator2)
+
+
+def test_derived_emask_type_mask_is_ignored_only_when_empty_and_all_ones(tmp_path):
+    definition = {
+        "type": "dpa4",
+        "descriptor": {"type": "sezm", "exclude_types": []},
+    }
+    wrapper, calculator, model = _fixture(tmp_path, definition=definition)
+    model.atomic_model = torch.nn.Module()
+    model.atomic_model.descriptor = torch.nn.Module()
+    model.atomic_model.descriptor.emask = torch.nn.Module()
+    model.atomic_model.descriptor.emask.register_buffer(
+        "type_mask", torch.ones(2, 2, dtype=torch.int64)
+    )
+    wrapper._validate_pt_checkpoint(calculator)
+    assert any("emask.type_mask" in m for m in wrapper._checkpoint_migrations)
+
+    # All-zero buffer is not a derived all-ones mask -> rejected.
+    model.atomic_model.descriptor.emask.type_mask.zero_()
+    (tmp_path / "second").mkdir()
+    wrapper2, calculator2, model2 = _fixture(tmp_path / "second", definition=definition)
+    model2.atomic_model = torch.nn.Module()
+    model2.atomic_model.descriptor = torch.nn.Module()
+    model2.atomic_model.descriptor.emask = torch.nn.Module()
+    model2.atomic_model.descriptor.emask.register_buffer(
+        "type_mask", torch.zeros(2, 2, dtype=torch.int64)
+    )
+    with pytest.raises(RuntimeError, match="partial load"):
+        wrapper2._validate_pt_checkpoint(calculator2)
+
+    # Non-empty exclusion list -> rejected even when all ones.
+    definition_excl = {
+        "type": "dpa4",
+        "descriptor": {"type": "sezm", "exclude_types": [[0, 1]]},
+    }
+    (tmp_path / "third").mkdir()
+    wrapper3, calculator3, model3 = _fixture(
+        tmp_path / "third", definition=definition_excl
+    )
+    model3.atomic_model = torch.nn.Module()
+    model3.atomic_model.descriptor = torch.nn.Module()
+    model3.atomic_model.descriptor.emask = torch.nn.Module()
+    model3.atomic_model.descriptor.emask.register_buffer(
+        "type_mask", torch.ones(2, 2, dtype=torch.int64)
+    )
+    with pytest.raises(RuntimeError, match="partial load"):
+        wrapper3._validate_pt_checkpoint(calculator3)
+
+
+def test_dpa45_charge_spin_neutral_singlet_only(tmp_path):
+    definition = {
+        "type": "dpa4",
+        "descriptor": {
+            "type": "dpa4",
+            "add_chg_spin_ebd": True,
+            "default_chg_spin": [0.0, 1.0],
+        },
+    }
+    wrapper, calculator, model = _fixture(tmp_path, definition=definition)
+    wrapper._validate_pt_checkpoint(calculator)
+    assert wrapper._charge_spin_model
+    seen = []
+
+    def original(atoms, *args, **kwargs):
+        seen.append(atoms.info.get("charge_spin"))
+        return "ok"
+
+    fake = SimpleNamespace(calculate=original)
+    wrapper._guard_charge_spin(fake)
+    atoms = SimpleNamespace(info={})
+    assert fake.calculate(atoms) == "ok"
+    assert atoms.info["charge_spin"] == [0, 1]
+    assert seen == [[0, 1]]
+    assert wrapper._charge_spin_model
+
+    atoms_bad = SimpleNamespace(info={"charge_spin": [1, 2]})
+    with pytest.raises(ValueError, match="charge_spin"):
+        fake.calculate(atoms_bad)
+    atoms_charge = SimpleNamespace(info={"charge": 1})
+    with pytest.raises(ValueError, match="neutral"):
+        fake.calculate(atoms_charge)
+    atoms_spin = SimpleNamespace(info={"spin": 2})
+    with pytest.raises(ValueError, match="singlet"):
+        fake.calculate(atoms_spin)

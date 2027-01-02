@@ -63,6 +63,8 @@ def normalize_d3_options(
     d3_xc: Any = None,
     d3_damping: Any = None,
     d3_cutoff: Any = None,
+    head: Any = None,
+    model_path: Any = None,
 ) -> dict[str, Any] | None:
     """Validate the D3 request and return the effective settings or ``None``.
 
@@ -123,6 +125,79 @@ def normalize_d3_options(
             "van der Waals term) plus a D3 correction avoids double-counting "
             "dispersion."
         )
+    if (
+        model_type == "dpa"
+        and head is not None
+        and str(head).strip().lower() in {"omol25", "odac23"}
+    ):
+        raise ValueError(
+            f"DFT-D3 is not allowed for DPA head {str(head)!r}: its reference "
+            "already contains dispersion; adding D3 would double count it."
+        )
+    if model_type == "sevennet":
+        tasks: list[str] | None = None
+        if model_path is not None:
+            from mliport.calculators.sevennet_calc import (  # noqa: PLC0415
+                sevennet_checkpoint_modal_map,
+            )
+
+            try:
+                tasks = list(sevennet_checkpoint_modal_map(model_path))
+            except Exception:  # noqa: BLE001 - allowed with an explicit head
+                tasks = None
+        if tasks is None:
+            # Without a readable checkpoint, a head names a multi-task modal.
+            tasks = [] if head is None else [str(head)]
+            multi_task = head is not None
+        else:
+            multi_task = bool(tasks)
+        if multi_task:
+            if head is None:
+                raise ValueError(
+                    "SevenNet multi-task checkpoints require --head/HEAD to "
+                    "choose the reference functional for DFT-D3. Available "
+                    f"tasks: {', '.join(tasks)}"
+                )
+            lookup = {task.lower(): task for task in tasks}
+            selected = lookup.get(str(head).strip().lower())
+            if selected is None:
+                raise ValueError(
+                    f"SevenNet head/modal {str(head)!r} is not present in this "
+                    f"checkpoint. Available tasks: {', '.join(tasks)}"
+                )
+            sevennet_d3 = {
+                "mpa": "pbe",
+                "omat24": "pbe",
+                "matpes_pbe": "pbe",
+                "oc22": "pbe",
+                "oc20": "rpbe",
+                "pet_mad": "pbesol",
+                "matpes_r2scan": "r2scan",
+                "mp_r2scan": "r2scan",
+            }
+            refused = {"odac23", "omol25_low", "omol25_high", "spice", "qcml"}
+            key = selected.lower()
+            if key in refused:
+                raise ValueError(
+                    f"DFT-D3 is not allowed for SevenNet task {selected!r}: its "
+                    "reference already contains dispersion or is not verified "
+                    "dispersion-free."
+                )
+            reference = sevennet_d3.get(key)
+            if reference is None:
+                raise ValueError(
+                    f"DFT-D3 is not verified for SevenNet task {selected!r}."
+                )
+            if xc != reference:
+                raise ValueError(
+                    f"SevenNet task {selected!r} uses {reference.upper()} "
+                    f"reference data; d3_xc={xc!r} would use another "
+                    f"functional. Use d3_xc={reference!r}."
+                )
+        # A single-task checkpoint follows the existing MACE rule: an explicit
+        # d3_xc is accepted.
+    if model_type == "hyff" and xc != "pbe":
+        raise ValueError("DFT-D3 for HyFF is allowed only with d3_xc='pbe'.")
     if not xc:
         raise ValueError("d3_xc must name the model's reference functional.")
     if damping not in D3_DAMPINGS:

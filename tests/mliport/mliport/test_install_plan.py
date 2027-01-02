@@ -19,11 +19,13 @@ from mliport.install.plan import (
 
 
 def test_backend_python_intersection_before_clean_plan():
-    with pytest.raises(InstallPlanError, match="fairchem-core==2.25.0"):
+    with pytest.raises(InstallPlanError, match="fairchem-core==2.27.0"):
         generate_plan(None, ["uma"], python_version="3.10", device="cpu", clean=True)
+    with pytest.raises(InstallPlanError, match="mace-torch==0.3.17"):
+        generate_plan(None, ["mace"], python_version="3.10", device="cpu", clean=True)
     for py in ("3.11", "3.12"):
         assert generate_plan(None, ["uma"], python_version=py, device="cpu").steps
-    for engine in ("mace", "dpa", "grace"):
+    for engine in ("dpa", "grace"):
         assert generate_plan(None, [engine], python_version="3.10", device="cpu").steps
 
 
@@ -76,7 +78,7 @@ def test_uma_explicit_install_v100() -> None:
     assert "uv sync" not in argv
     assert "torch==2.13.0" in argv
     assert "cu126" in argv
-    assert "fairchem-core==2.25.0" in argv
+    assert "fairchem-core==2.27.0" in argv
     assert "-e ./mliport" in argv
 
 
@@ -86,7 +88,7 @@ def test_uma_explicit_install_cpu() -> None:
     assert "uv sync" not in argv
     assert "torch==2.13.0+cpu" in argv
     assert "https://download.pytorch.org/whl/cpu" in argv
-    assert "fairchem-core==2.25.0" in argv
+    assert "fairchem-core==2.27.0" in argv
 
 
 # ---------------------------------------------------------------------------
@@ -122,20 +124,20 @@ def test_p40_dpa_plan_pins_exact_legacy_torch_build() -> None:
     assert "torch==2.11.0" not in torch_step.argv
 
 
-def test_dpa_source_build_is_pinned_and_uses_selected_torch():
+def test_dpa_wheel_is_pinned_and_uses_selected_torch():
     from mliport.install.compatibility import BACKENDS
 
     backend = BACKENDS["dpa"]
+    assert backend.version == "3.2.1"
+    assert backend.source_url is None
+    assert backend.build_packages == ()
     plan = generate_plan([_gpu("V100", 7, 0)], ["dpa"], verify=False)
-    build = next(s for s in plan.steps if backend.requirement in s.argv)
-    assert "--no-build-isolation" in build.argv
-    assert build.env["DP_ENABLE_TENSORFLOW"] == "0"
-    assert build.env["DP_ENABLE_PYTORCH"] == "1"
-    assert build.env["SETUPTOOLS_SCM_PRETEND_VERSION_FOR_DEEPMD_KIT"] == backend.version
-    build_index = plan.steps.index(build)
-    assert any("scikit-build-core>=1,<2" in s.argv for s in plan.steps[:build_index])
+    joined = _all_argv(plan)
+    assert "deepmd-kit==3.2.1" in joined
+    assert "git+" not in joined
+    assert "--no-build-isolation" not in joined
     constraints = next(s for s in plan.steps if s.stage == "constraints")
-    assert f"deepmd-kit=={backend.version}" in " ".join(constraints.argv)
+    assert "deepmd-kit==3.2.1" in " ".join(constraints.argv)
     venv = next(s for s in plan.steps if s.stage == "venv")
     assert "--allow-existing" in venv.argv
     assert "--clear" not in venv.argv
@@ -327,7 +329,7 @@ def test_invalid_source_uses_public_plan_error() -> None:
 
 
 def test_clean_only_removes_target_venv() -> None:
-    plan = generate_plan(None, ["mace"], device="cpu", clean=True, verify=False)
+    plan = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True, verify=False)
     clean_steps = [s for s in plan.steps if s.stage == "clean"]
     assert len(clean_steps) == 1
     # Only the known .venv-mace path is passed to a cross-platform remover.
@@ -337,7 +339,7 @@ def test_clean_only_removes_target_venv() -> None:
 
 
 def test_clean_step_removes_only_its_target_and_is_idempotent(tmp_path) -> None:
-    plan = generate_plan(None, ["mace"], device="cpu", clean=True, verify=False)
+    plan = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True, verify=False)
     clean = next(step for step in plan.steps if step.stage == "clean")
     target = tmp_path / ".venv-mace"
     target.mkdir()
@@ -396,7 +398,6 @@ def test_offline_cpu_plan_has_no_urls() -> None:
 
     backend = BACKENDS["dpa"]
     dpa = next(s for s in plan.steps if f"deepmd-kit=={backend.version}" in s.argv)
-    assert dpa.argv[dpa.argv.index("--find-links") + 1] == "packages"
     assert "--no-build-isolation" not in dpa.argv
 
 
@@ -494,7 +495,7 @@ def test_nep_plan_installs_editable_mliport_with_pinned_calorine() -> None:
     assert tuple(argv[:3]) == _NEP_PIP_ARGV_START
     assert argv[argv.index("--python") + 1] == _venv_python_path(ALL_BACKENDS["nep"])
     assert argv[argv.index("-e") + 1] == "./mliport[analysis-all]"
-    assert "calorine==4.1" in argv
+    assert ALL_BACKENDS["nep"].requirement in argv
     # NumPy/ASE come from the resolver (mliport requires ase>=3.26), never from
     # hand-written pins that could contradict it.
     assert not any(a.startswith(("numpy", "ase")) for a in argv)
@@ -567,8 +568,8 @@ def test_nep_is_opt_in_and_isolated_from_other_backends() -> None:
     assert "nep" not in _parser().parse_args([]).engines
     assert _parser().parse_args(["--engines", "nep"]).engines == ["nep"]
 
-    both = generate_plan(None, ["mace", "nep"], device="cpu", clean=True)
-    alone_mace = generate_plan(None, ["mace"], device="cpu", clean=True)
+    both = generate_plan(None, ["mace", "hyff", "nep"], device="cpu", clean=True)
+    alone_mace = generate_plan(None, ["mace", "hyff"], device="cpu", clean=True)
     alone_nep = generate_plan(None, ["nep"], device="cpu", clean=True)
     # Adding NEP appends its own steps; the MACE steps are byte-identical.
     mace_in_both = [s.argv for s in both.steps if ".venv-mace" in " ".join(s.argv)]

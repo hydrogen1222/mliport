@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mliport"
 version = "2.0.0b5"
-description = "Backend-neutral CLI/TUI/Python workflows for MLIP models (MACE, DPA, GRACE, UMA)"
+description = "Backend-neutral CLI/TUI/Python workflows for MLIP models (MACE, DPA, GRACE, UMA, SevenNet, HyFF, NEP)"
 readme = "README.md"
 license = { text = "MIT License" }
 requires-python = ">=3.10, <3.14"

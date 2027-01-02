@@ -143,9 +143,7 @@ def momenta_to_velocities_ang_per_fs(momenta: Any, masses: Any) -> np.ndarray:
     momenta_array = np.asarray(momenta, dtype=float)
     masses_array = np.asarray(masses, dtype=float)
     if momenta_array.ndim != 2 or momenta_array.shape[1] != 3:
-        raise ValueError(
-            "momenta must have shape (N, 3), got " f"{momenta_array.shape}"
-        )
+        raise ValueError(f"momenta must have shape (N, 3), got {momenta_array.shape}")
     if masses_array.shape != (momenta_array.shape[0],):
         raise ValueError(
             "masses must have shape (N,), got "
@@ -193,7 +191,7 @@ def build_model_xyz(atoms: Atoms, path: str | Path) -> Path:
     positions = np.asarray(atoms.get_positions(), dtype=float)
     if positions.shape != (len(symbols), 3):
         raise ValueError(
-            f"positions must have shape ({len(symbols)}, 3), got " f"{positions.shape}"
+            f"positions must have shape ({len(symbols)}, 3), got {positions.shape}"
         )
     if not np.all(np.isfinite(positions)):
         raise ValueError("Atomic positions contain NaN or Inf")
@@ -434,9 +432,11 @@ def _build(
         max_steps_value = _positive_int(max_steps, name="max_steps")
         lines.extend(
             [
+                # GPUMD master refuses ``velocity`` after ``minimize``; for an
+                # optimizer velocities play no role (time_step 0).
+                "velocity 1",
                 f"minimize {OPTIMIZER_MAPPING[optimizer_key]} "
                 f"{_fmt(force_tolerance)} {max_steps_value}",
-                "velocity 1",
                 "ensemble nve",
                 "time_step 0",
                 "dump_xyz 1 opt.xyz force virial precision double",
@@ -492,7 +492,7 @@ def _build(
 
     lines.append(f"dump_thermo {dump_every}")
     dump_xyz = (
-        f"dump_xyz {dump_every} {traj_filename} precision double " "force virial mass"
+        f"dump_xyz {dump_every} {traj_filename} precision double force virial mass"
     )
     if unwrapped:
         dump_xyz += " unwrapped_position"

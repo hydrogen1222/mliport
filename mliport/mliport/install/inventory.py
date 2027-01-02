@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import sys
 from importlib.metadata import distributions
@@ -32,15 +33,25 @@ def snapshot() -> dict:
         "installed_record_sha256": dict(sorted(records.items())),
         "wheel_hashes": {},
         "wheel_hash_status": "not_available_from_installed_metadata",
+        # Which package source served this environment (§5.11). Empty when
+        # the environment was not installed by the managed installer.
+        "source": os.environ.get("MLIPORT_INSTALL_SOURCE", ""),
     }
 
 
-def validate_constraints(inventory: dict, text: str) -> None:
+def validate_constraints(
+    inventory: dict, text: str, allow_absent: frozenset[str] = frozenset()
+) -> None:
     for line in text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
         requirement = Requirement(line)
-        actual = inventory["packages"].get(canonicalize_name(requirement.name))
+        canonical = canonicalize_name(requirement.name)
+        actual = inventory["packages"].get(canonical)
+        if actual is None and canonical in allow_absent:
+            # Pins contributed by another engine sharing this environment but
+            # not requested in this install; they constrain future installs.
+            continue
         if actual is None or actual not in requirement.specifier:
             raise RuntimeError(f"Final inventory violates {line}: installed {actual}")
 
@@ -56,7 +67,10 @@ def verify_inventory(path: Path | None = None) -> bool:
             raise RuntimeError(
                 f"Installed environment differs from saved inventory: {key}"
             )
-    validate_constraints(actual, recorded["constraints"])
+    allow_absent = frozenset(
+        canonicalize_name(name) for name in recorded.get("allow_absent", []) if name
+    )
+    validate_constraints(actual, recorded["constraints"], allow_absent=allow_absent)
     return True
 
 
@@ -64,6 +78,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true")
     parser.add_argument("--constraints", type=Path)
+    parser.add_argument("--allow-absent", default="")
     args = parser.parse_args()
     target = Path(sys.prefix) / "mliport-install-inventory.json"
     if args.write:
@@ -71,8 +86,18 @@ def main() -> int:
             parser.error("--write requires --constraints")
         inventory = snapshot()
         constraints = args.constraints.read_text(encoding="utf-8")
-        validate_constraints(inventory, constraints)
+        allow_absent = frozenset(
+            canonicalize_name(name)
+            for name in str(args.allow_absent).split(",")
+            if name.strip()
+        )
+        validate_constraints(inventory, constraints, allow_absent=allow_absent)
         inventory["constraints"] = constraints
+        inventory["allow_absent"] = sorted(
+            canonicalize_name(name)
+            for name in str(args.allow_absent).split(",")
+            if name.strip()
+        )
         temporary = target.with_suffix(".tmp")
         temporary.write_text(json.dumps(inventory, indent=2) + "\n", encoding="utf-8")
         temporary.replace(target)

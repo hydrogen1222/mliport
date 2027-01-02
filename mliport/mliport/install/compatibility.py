@@ -28,6 +28,7 @@ docs all derive their information from this single source of truth.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -347,7 +348,9 @@ class BackendSpec:
                 f"BackendSpec '{self.engine}' needs a non-empty distribution "
                 f"and version"
             )
-        if self.source_url and not re.search(r"@[0-9a-f]{40}$", self.source_url):
+        if self.source_url and not re.search(
+            r"@[0-9a-f]{40}(?:#subdirectory=[^\s]+)?$", self.source_url
+        ):
             raise ValueError("Backend source must pin a full immutable Git commit")
 
     @property
@@ -375,23 +378,24 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="uma",
         label="UMA (FAIRChem)",
         distribution="fairchem-core",
-        version="2.25.0",
+        version="2.27.0",
         framework="torch",
         upstream_constraint="torch~=2.13.0",
         requires_python=SpecifierSet(">=3.11,<3.15"),
         venv_name=".venv",
+        install_extra=("warp-lang==1.17.0",),
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.13.0",
                 upstream_supported=False,
-                notes="Experimental. fairchem-core 2.25.0 → torch~=2.13.0. "
+                notes="Experimental. fairchem-core 2.27.0 → torch~=2.13.0. "
                 "Maxwell via cu126 legacy channel; upstream does not test this GPU.",
             ),
             "pascal": BackendArchProfile(
                 framework_version="2.13.0",
                 upstream_supported=True,
                 notes="torch 2.13.0+cu126 includes sm_60 kernel. "
-                "fairchem-core 2.25.0 constraint torch~=2.13.0 satisfied.",
+                "fairchem-core 2.27.0 constraint torch~=2.13.0 satisfied.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.13.0",
@@ -433,23 +437,23 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="mace",
         label="MACE",
         distribution="mace-torch",
-        version="0.3.16",
+        version="0.3.17",
         framework="torch",
         upstream_constraint="torch>=1.12",
-        requires_python=SpecifierSet(">=3.9"),
+        requires_python=SpecifierSet(">=3.11"),
         install_extra=("e3nn==0.4.4",),
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.8.0",
                 upstream_supported=False,
-                notes="Experimental. MACE 0.3.16 has torch>=1.12, no upper bound. "
+                notes="Experimental. MACE 0.3.17 has torch>=1.12, no upper bound. "
                 "Maxwell via cu126; upstream does not test this GPU.",
             ),
             "pascal": BackendArchProfile(
                 framework_version="2.8.0",
                 upstream_supported=True,
                 notes="torch 2.8.0+cu126 includes sm60. "
-                "MACE 0.3.16 explicitly fixed torch 2.8 compile issues.",
+                "MACE 0.3.17 keeps the torch 2.8 compile fixes.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.8.0",
@@ -489,7 +493,7 @@ BACKENDS: dict[str, BackendSpec] = {
         engine="dpa",
         label="DPA (DeepMD-kit)",
         distribution="deepmd-kit",
-        version="3.2.1.dev63+g0edeaef56",
+        version="3.2.1",
         framework="torch",
         upstream_constraint="torch==2.11.0",
         requires_python=SpecifierSet(">=3.10"),
@@ -503,28 +507,6 @@ BACKENDS: dict[str, BackendSpec] = {
             "vesin-torch==0.6.2",
             "mpich>=5.0,<6",
         ),
-        # The released 3.2.0 wheel rejects the gaussian/fix basis in the
-        # published DPA4C checkpoints. Use the upstream implementation of
-        # that basis, with an immutable source and metadata version.
-        source_url=(
-            "git+https://github.com/deepmodeling/deepmd-kit.git@"
-            "0edeaef5617e9878edeb2346bf37bb6a035a4f51"
-        ),
-        build_packages=(
-            "scikit-build-core>=1,<2",
-            "setuptools-scm>=8,<11",
-            "hatch-fancy-pypi-readme>=22.1,<26",
-            "dependency-groups>=1,<2",
-            "cmake>=3.24,<5",
-            "ninja>=1.11,<2",
-        ),
-        build_env={
-            "DP_ENABLE_TENSORFLOW": "0",
-            "DP_ENABLE_PYTORCH": "1",
-            "DP_VARIANT": "cpu",
-            "CMAKE_BUILD_PARALLEL_LEVEL": "4",
-            "SETUPTOOLS_SCM_PRETEND_VERSION_FOR_DEEPMD_KIT": "3.2.1.dev63+g0edeaef56",
-        },
         arch_profiles={
             "maxwell": BackendArchProfile(
                 framework_version="2.11.0",
@@ -586,6 +568,12 @@ BACKENDS: dict[str, BackendSpec] = {
         version="4.1",
         framework="numpy",
         upstream_constraint="calorine>=3.5; gpumd built from source",
+        # PyPI's newest release is still 4.1; this commit adds GPUMD-master
+        # format_version 1 support while keeping legacy nep4 parsing.
+        source_url=(
+            "git+https://gitlab.com/materials-modeling/calorine.git@"
+            "aac49837b1fc82a9c26f6b39bcc048bafb23efe5"
+        ),
         requires_python=SpecifierSet(">=3.9"),
         arch_profiles={
             "maxwell": BackendArchProfile(
@@ -642,6 +630,7 @@ BACKENDS: dict[str, BackendSpec] = {
         framework="tensorflow",
         upstream_constraint="tensorflow<=2.20",
         requires_python=SpecifierSet(">=3.9"),
+        install_extra=("grace-runtime==0.1.4", "numpy<2.6"),
         arch_profiles={
             # All GPU archs use TF 2.20.0 because tensorpotential 0.6.0
             # pins tensorflow<=2.20.  The only difference is Maxwell:
@@ -658,49 +647,70 @@ BACKENDS: dict[str, BackendSpec] = {
             "pascal": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "Official wheel includes sm_60 target.",
             ),
             "volta": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="Architecture profile: V100 (sm_70). "
                 "TF 2.20.0 + CUDA 12.5 + cuDNN 9.3.",
             ),
             "turing": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "sm75 via sm70 SASS forward-compat.",
             ),
             "ampere": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "sm86 via sm80 SASS forward-compat.",
             ),
             "ada": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=True,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="Architecture profile: RTX 4090. TF 2.20.0 + CUDA 12.5 + "
                 "cuDNN 9.3; sm89 explicitly compiled.",
             ),
             "hopper": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=False,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "compute_90 via PTX JIT (experimental).",
             ),
             "blackwell": BackendArchProfile(
                 framework_version="2.20.0",
                 upstream_supported=False,
-                extra_packages=("nvidia-cudnn-cu12==9.3.0.75",),
+                extra_packages=(
+                    "nvidia-cudnn-cu12==9.3.0.75",
+                    "grace-runtime-cuda12[cublas]==0.1.4",
+                ),
                 notes="TF 2.20.0 + CUDA 12.5 + cuDNN 9.3. "
                 "Blackwell not in TF 2.20 build target; PTX JIT may work.",
             ),
@@ -708,6 +718,57 @@ BACKENDS: dict[str, BackendSpec] = {
     ),
 }
 
+
+# SevenNet shares the .venv environment with UMA. The layout is deliberate
+# (§3.1): its torch pin, CUDA channels and Python range must agree with UMA,
+# which validate_shared_environments enforces at import.
+BACKENDS["sevennet"] = BackendSpec(
+    engine="sevennet",
+    label="SevenNet",
+    distribution="sevenn",
+    version="0.13.0",
+    framework="torch",
+    upstream_constraint="torch>=2.0",
+    requires_python=SpecifierSet(">=3.8"),
+    venv_name=".venv",
+    install_extra=("e3nn==0.6.0",),
+    arch_profiles={
+        arch: BackendArchProfile(
+            framework_version=profile.framework_version,
+            upstream_supported=profile.upstream_supported,
+            notes=f"Shared .venv with UMA. {profile.notes}",
+        )
+        for arch, profile in BACKENDS["uma"].arch_profiles.items()
+    },
+)
+
+# HyFF shares .venv-mace with MACE (same torch 2.8.0 pins and CUDA channels).
+BACKENDS["hyff"] = BackendSpec(
+    engine="hyff",
+    label="HyFF",
+    distribution="hyff",
+    version="1.5.0",
+    framework="torch",
+    upstream_constraint="torch>=2.7",
+    requires_python=SpecifierSet(">=3.11"),
+    venv_name=".venv-mace",
+    source_url=(
+        "git+https://github.com/Tencent-Hunyuan/Hyra-results.git@"
+        "30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff"
+    ),
+    install_extra=(
+        "warp-lang==1.10.1",
+        "nvalchemi-toolkit-ops==0.3.1",
+    ),
+    arch_profiles={
+        arch: BackendArchProfile(
+            framework_version=profile.framework_version,
+            upstream_supported=profile.upstream_supported,
+            notes=f"Shared .venv-mace with MACE. {profile.notes}",
+        )
+        for arch, profile in BACKENDS["mace"].arch_profiles.items()
+    },
+)
 
 #: Backends that are alternative *environments* for an existing model type
 #: rather than a model type of their own. They are installable targets
@@ -799,21 +860,97 @@ def framework_versions(backend: BackendSpec) -> tuple[str, ...]:
     )
 
 
-def python_versions_for(engine: str) -> tuple[str, ...]:
-    """Supported Python versions for one backend (registry intersection).
+def backends_for_venv(
+    venv_name: str, backends: Mapping[str, BackendSpec] | None = None
+) -> tuple[BackendSpec, ...]:
+    """Every backend that owns ``venv_name`` (shared environments included)."""
+    registry = ALL_BACKENDS if backends is None else backends
+    return tuple(spec for spec in registry.values() if spec.venv_name == venv_name)
 
-    Combines mliport's own range, the backend's ``requires-python`` and every
-    framework wheel's Python range.  The result is the authoritative list the
-    installer enforces and the docs render.
+
+def environment_mates(
+    backend: BackendSpec, backends: Mapping[str, BackendSpec] | None = None
+) -> tuple[BackendSpec, ...]:
+    """Every backend sharing ``backend``'s virtual environment."""
+    return backends_for_venv(backend.venv_name, backends)
+
+
+def validate_shared_environments(
+    backends: Mapping[str, BackendSpec] | None = None,
+) -> None:
+    """Fail at import when engines sharing an environment disagree.
+
+    Engines that share a ``venv_name`` must agree on framework, framework
+    version and CUDA channel for every architecture profile.  A split is a
+    data change (one ``venv_name`` field); silently forcing incompatible
+    versions together is never allowed.
+    """
+    registry = ALL_BACKENDS if backends is None else backends
+    groups: dict[str, list[tuple[str, BackendSpec]]] = {}
+    for engine, spec in registry.items():
+        groups.setdefault(spec.venv_name, []).append((engine, spec))
+    for venv_name, members in groups.items():
+        if len(members) < 2:
+            continue
+        base_engine, base = members[0]
+        for engine, spec in members[1:]:
+            if spec.framework != base.framework:
+                raise ValueError(
+                    f"shared environment {venv_name}: {engine} uses framework "
+                    f"{spec.framework!r} but {base_engine} uses "
+                    f"{base.framework!r}"
+                )
+        arch_names = set().union(*(set(spec.arch_profiles) for _, spec in members))
+        for arch_name in sorted(arch_names):
+            expected_version: str | None = None
+            expected_channel: str | None = None
+            for engine, spec in members:
+                profile = spec.arch_profiles.get(arch_name)
+                if profile is None:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} has no "
+                        f"{arch_name} profile"
+                    )
+                if expected_version is None:
+                    expected_version = profile.framework_version
+                elif profile.framework_version != expected_version:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} pins "
+                        f"{spec.framework} {profile.framework_version} on "
+                        f"{arch_name}, but {base_engine} pins {expected_version}"
+                    )
+                if spec.framework == "torch":
+                    arch_profile = ARCH_PROFILES[arch_name]
+                    channel = effective_cuda_channel(spec, arch_profile, profile)
+                else:
+                    channel = profile.cuda_channel or ""
+                if expected_channel is None:
+                    expected_channel = channel
+                elif channel != expected_channel:
+                    raise ValueError(
+                        f"shared environment {venv_name}: {engine} selects CUDA "
+                        f"channel {channel!r} on {arch_name}, but {base_engine} "
+                        f"selects {expected_channel!r}"
+                    )
+
+
+def python_versions_for(engine: str) -> tuple[str, ...]:
+    """Supported Python versions for one backend's environment.
+
+    Intersects mliport's own range, every backend sharing the environment's
+    ``requires-python``, and every framework wheel's Python range.  The result
+    is the authoritative list the installer enforces and the docs render.
     """
     backend = lookup_backend(engine)
     if backend is None:
         raise KeyError(engine)
-    constraint = PROJECT_REQUIRES_PYTHON & backend.requires_python
-    for version in framework_versions(backend):
-        key = (backend.framework, version)
-        if key in FRAMEWORK_PYTHON:
-            constraint &= FRAMEWORK_PYTHON[key]
+    constraint = PROJECT_REQUIRES_PYTHON
+    for owner in backends_for_venv(backend.venv_name):
+        constraint &= owner.requires_python
+        for version in framework_versions(owner):
+            key = (owner.framework, version)
+            if key in FRAMEWORK_PYTHON:
+                constraint &= FRAMEWORK_PYTHON[key]
     return tuple(v for v in SUPPORTED_PYTHON_VERSIONS if v in constraint)
 
 
@@ -843,6 +980,63 @@ def runtime_stack_text(engine: str, lang: str = "en") -> str:
     return f"`{backend.requirement}` ({backend.framework} {versions})"
 
 
+def architecture_verification(
+    engine: str, cc_major: int, cc_minor: int
+) -> tuple[str | None, bool]:
+    """Return ``(classification, real_hardware_tested)`` for one engine/GPU.
+
+    Both the installer planner and ``doctor`` read this one field so they can
+    never disagree about whether a backend/GPU pair has real-hardware
+    evidence.  The packaged audit JSON is authoritative; when it has no entry
+    the registry state is used instead of guessing.
+    """
+    engine = "dpa" if engine == "dpa-legacy" else engine
+    classification: str | None = None
+    real_hardware = False
+    try:
+        import json
+        from pathlib import Path
+
+        # Prefer the file next to this module: editable checkouts run from the
+        # repository root, where ``importlib.resources.files("mliport")`` may
+        # resolve to the outer namespace directory.
+        data_path = (
+            Path(__file__).resolve().parents[1]
+            / "data"
+            / "compatibility"
+            / "gpu_architecture_theory.json"
+        )
+        raw = data_path.read_text(encoding="utf-8")
+        audit = json.loads(raw)
+        for entry in audit.get("entries", []):
+            if entry.get("backend") == engine and [cc_major, cc_minor] in entry.get(
+                "compute_capabilities", []
+            ):
+                classification = str(entry.get("support_classification"))
+                real_hardware = bool(entry.get("real_hardware_tested"))
+                break
+    except (OSError, ValueError, KeyError, TypeError):
+        classification = None
+    if classification is None:
+        arch = classify_gpu(cc_major, cc_minor)
+        if arch is not None and engine in {
+            "mace",
+            "dpa",
+            "grace",
+            "uma",
+            "sevennet",
+            "hyff",
+            "nep",
+        }:
+            profile = get_backend_arch_profile(engine, arch.name)
+            classification = (
+                "experimental"
+                if profile and not profile.upstream_supported
+                else "resolver_only"
+            )
+    return classification, real_hardware
+
+
 def backend_environment_rows(lang: str = "en") -> list[dict[str, str]]:
     """One row per backend for the generated documentation matrix."""
     rows: list[dict[str, str]] = []
@@ -863,13 +1057,21 @@ def backend_environment_rows(lang: str = "en") -> list[dict[str, str]]:
 __all__ = [
     "ALL_BACKENDS",
     "BACKENDS",
-    "LEGACY_BACKENDS",
-    "lookup_backend",
     "FRAMEWORK_PYTHON",
+    "LEGACY_BACKENDS",
     "PROJECT_REQUIRES_PYTHON",
     "SUPPORTED_PYTHON_VERSIONS",
+    "architecture_verification",
     "backend_environment_rows",
+    "backends_for_venv",
+    "environment_mates",
     "framework_versions",
+    "lookup_backend",
     "python_versions_for",
     "runtime_stack_text",
+    "validate_shared_environments",
 ]
+
+
+# Fail at import if two engines sharing a venv disagree on framework pins.
+validate_shared_environments()

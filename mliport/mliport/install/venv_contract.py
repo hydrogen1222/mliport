@@ -59,6 +59,8 @@ _BACKEND_PROBES: dict[str, tuple[str, ...]] = {
     "dpa": ("deepmd", "deepmd_kit"),
     "grace": ("tensorpotential",),
     "nep": ("calorine",),
+    "sevennet": ("sevenn", "sevennet"),
+    "hyff": ("hyff",),
 }
 
 #: Framework-level probes, so a foreign framework is caught even when the
@@ -79,6 +81,9 @@ _PROBE_LABELS: dict[str, str] = {
     "deepmd_kit": "DPA (DeepMD-kit)",
     "tensorpotential": "GRACE",
     "calorine": "NEP (Calorine / GPUMD)",
+    "sevenn": "SevenNet",
+    "sevennet": "SevenNet",
+    "hyff": "HyFF",
     "torch": "PyTorch",
     "tensorflow": "TensorFlow",
 }
@@ -166,17 +171,27 @@ def _backend_family(engine: str) -> str:
     return _BACKEND_FAMILIES.get(engine, engine)
 
 
+def _own_families(backend: BackendSpec) -> set[str]:
+    """Families owned by the shared environment ``backend`` lives in."""
+    from mliport.install.compatibility import backends_for_venv
+
+    mates = backends_for_venv(backend.venv_name) or (backend,)
+    return {_backend_family(mate.engine) for mate in mates} | {
+        _backend_family(backend.engine)
+    }
+
+
 def _foreign_probes(backend: BackendSpec) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Probes that must be absent for ``backend`` to reuse an environment.
 
-    Returns ``(package_probes, framework_probes)``: the own backend's own
-    distribution and its own framework are excluded, everything else is
-    foreign.
+    Returns ``(package_probes, framework_probes)``: every engine sharing the
+    environment (its mates) and its framework are own packages, everything
+    else is foreign.
     """
     packages: list[str] = []
-    own_family = _backend_family(backend.engine)
+    own_families = _own_families(backend)
     for engine, probes in _BACKEND_PROBES.items():
-        if _backend_family(engine) != own_family:
+        if _backend_family(engine) not in own_families:
             packages.extend(probes)
     frameworks: list[str] = []
     for framework, probes in _FRAMEWORK_PROBES.items():
@@ -313,18 +328,23 @@ def incompatible_message(state: VenvState) -> str:
     )
 
 
-def reuse_message(state: VenvState, *, backend: BackendSpec) -> str:
+def reuse_message(
+    state: VenvState,
+    *,
+    backend: BackendSpec,
+    owners: tuple[BackendSpec, ...] | None = None,
+) -> str:
     """Informational line for a reused environment."""
+    labels = " + ".join(dict.fromkeys(item.label for item in (owners or (backend,))))
     return (
         f"Reusing existing {state.path} (Python {state.python_version}, "
-        f"compatible with {backend.label}): the pinned packages are re-resolved "
+        f"compatible with {labels}): the pinned packages are re-resolved "
         "in place."
     )
 
 
-def backend_for_venv(venv_name: str) -> BackendSpec | None:
-    """The backend owning ``venv_name`` (``None`` when unknown)."""
-    for backend in ALL_BACKENDS.values():
-        if backend.venv_name == venv_name:
-            return backend
-    return None
+def backend_for_venv(venv_name: str) -> tuple[BackendSpec, ...]:
+    """All backends owning ``venv_name`` (empty tuple when unknown)."""
+    return tuple(
+        backend for backend in ALL_BACKENDS.values() if backend.venv_name == venv_name
+    )

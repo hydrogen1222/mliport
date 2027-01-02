@@ -215,3 +215,48 @@ def read_nep_model_metadata(path: str | Path) -> dict[str, Any]:
         "energy_reference_eV": energy_reference,
         "raw_first_line": first.strip(),
     }
+
+
+def nep_model_format_name(path: str | Path) -> str:
+    """Human-readable on-disk format name for a NEP model file."""
+    data = read_nep_model_metadata(path)
+    if data["format_version"] == 1:
+        return "format_version 1 (nep header)"
+    legacy = data.get("legacy_model_version")
+    return f"legacy nep{legacy if legacy is not None else 4} header"
+
+
+def gpumd_illegal_model_message(path: str | Path, output_text: str) -> str | None:
+    """Translate GPUMD's 'illegal potential model' error into an action.
+
+    Returns ``None`` when ``output_text`` is not that error. Otherwise names
+    the detected file format and the exact converter command for the other
+    format. mliport never converts or switches model files by itself.
+    """
+    if "illegal potential model" not in str(output_text).lower():
+        return None
+    import shlex
+
+    data = read_nep_model_metadata(path)
+    model = Path(path)
+    versioned = data["format_version"] == 1
+    detected = nep_model_format_name(model)
+    if versioned:
+        output = model.with_name(f"{model.stem}-nep4{model.suffix or '.txt'}")
+        command = (
+            "python potentials/nep/nep_model_converter.py --reverse "
+            f"{shlex.quote(str(model))} {shlex.quote(str(output))}"
+        )
+    else:
+        output = model.with_name(f"{model.stem}-v1{model.suffix or '.txt'}")
+        command = (
+            f"python potentials/nep/nep_model_converter.py "
+            f"{shlex.quote(str(model))} {shlex.quote(str(output))}"
+        )
+    return (
+        "GPUMD reported 'illegal potential model' for the NEP file. "
+        f"Detected file format: {detected}. This gpumd binary expects the other "
+        "format; mliport never converts or switches model files itself. "
+        "Convert explicitly (run from the GPUMD checkout): "
+        f"{command}"
+    )

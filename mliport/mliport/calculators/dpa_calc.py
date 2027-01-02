@@ -15,6 +15,12 @@ only need it when selecting ``--model-type dpa``.
 
 from __future__ import annotations
 
+import gc
+import hashlib
+import json
+import os
+import shutil
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -81,6 +87,16 @@ def tensor_load_verdict(name: str, source, loaded) -> str | None:
 #: ``.venv-dpa-legacy`` that reconstructs older DPA-2 checkpoints (DPA-SSE).
 DPA_RUNTIMES: tuple[str, ...] = ("current", "legacy")
 
+#: Accepted values of ``DPA_INFERENCE``.
+DPA_INFERENCE_MODES: tuple[str, ...] = ("eager", "frozen")
+
+#: Descriptor types upstream can freeze for ASE single-point inference.
+_FROZEN_DESCRIPTOR_TYPES = frozenset({"dpa4", "dpa4c"})
+
+#: Parity thresholds for the first export (eV/atom, eV/Angstrom).
+_FROZEN_PARITY_ENERGY_EV_PER_ATOM = 1.0e-6
+_FROZEN_PARITY_FORCE_EV_PER_A = 1.0e-4
+
 #: The one deepmd-kit release the legacy environment pins. 3.0.0b0 is too old
 #: (it does not know ``use_tebd_bias``) and 3.0.0b4 already changed the
 #: repformer layout, so only b3 reconstructs a DPA-SSE checkpoint unmodified.
@@ -110,8 +126,7 @@ def dpa_runtime_problems(runtime: str, deepmd_version: str | None) -> list[str]:
     """
     if runtime not in DPA_RUNTIMES:
         return [
-            f"Unknown DPA_RUNTIME {runtime!r}; choose from "
-            f"{', '.join(DPA_RUNTIMES)}."
+            f"Unknown DPA_RUNTIME {runtime!r}; choose from {', '.join(DPA_RUNTIMES)}."
         ]
     if deepmd_version is None:
         if runtime == "legacy":
@@ -154,6 +169,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         task: str = "bulk",
         head: str | None = None,
         dpa_runtime: str = "current",
+        dpa_inference: str = "eager",
     ):
         """
         Initialize DPA calculator wrapper.
@@ -167,6 +183,9 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
             dpa_runtime: ``current`` (pinned DPA-4-capable runtime, default) or
                 ``legacy`` (the DPA-2 pre-release environment for checkpoints
                 such as DPA-SSE). Never inferred and never switched silently.
+            dpa_inference: ``eager`` (default, load the .pt directly) or
+                ``frozen`` (compile and cache a .pt2 archive; DPA4, DPA4C and
+                DPA-4.5 only). Never inferred and never switched silently.
         """
         self.model_path = Path(model_path)
         self._device = device
@@ -178,12 +197,42 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 f"Invalid DPA runtime {dpa_runtime!r}. "
                 f"Choose from: {', '.join(DPA_RUNTIMES)}"
             )
+        self._dpa_inference = str(dpa_inference).strip().lower()
+        if self._dpa_inference not in DPA_INFERENCE_MODES:
+            raise ValueError(
+                f"Invalid DPA inference mode {dpa_inference!r}. "
+                f"Choose from: {', '.join(DPA_INFERENCE_MODES)}"
+            )
+        if self._dpa_runtime == "legacy" and self._dpa_inference == "frozen":
+            raise ValueError(
+                "DPA_INFERENCE=frozen is not supported with DPA_RUNTIME=legacy; "
+                "only DPA4, DPA4C and DPA-4.5 checkpoints can be frozen."
+            )
+        if self.model_path.suffix.lower() == ".pt2":
+            raise ValueError(
+                "A user-supplied .pt2 archive cannot be verified: its head and "
+                "source checkpoint are unknown. Pass the source .pt checkpoint "
+                "and use DPA_INFERENCE=frozen so mliport verifies and freezes it."
+            )
+        if self._dpa_inference == "frozen" and self.model_path.suffix.lower() == ".pb":
+            raise ValueError(
+                "DPA_INFERENCE=frozen only supports PyTorch .pt checkpoints "
+                "(DPA4, DPA4C, DPA-4.5); .pb legacy models cannot be frozen."
+            )
         self._active_head: str | None = None
         self._available_heads: list[str] = []
         self._model_precision: list[str] = []
         self._checkpoint_tensors_verified = False
         self._checkpoint_migrations: list[str] = []
+        self._charge_spin_model = False
+        self._descriptor_type: str | None = None
         self._calculator: Calculator | None = None
+        self._runtime_calculator: Calculator | None = None
+        self._frozen_cache_key: str | None = None
+        self._cached_manifest: dict = {}
+        self._frozen_effective_env: dict = {}
+        self._frozen_runtime_calc = None
+        self._frozen_info: dict = {}
 
         if not self.model_path.exists():
             raise FileNotFoundError(f"Model file not found: {self.model_path}")
@@ -201,8 +250,12 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
 
     def get_calculator(self) -> Calculator:
         """Return the cached DPA ASE calculator (lazy import)."""
+        if self._runtime_calculator is not None:
+            return self._runtime_calculator
         if self._calculator is None:
             self._apply_device_env()
+            if self._dpa_inference == "frozen":
+                self._configure_frozen_env()
             problems = dpa_runtime_problems(
                 self._dpa_runtime, installed_deepmd_version()
             )
@@ -261,11 +314,29 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 self._model_precision = []
                 self._checkpoint_tensors_verified = False
                 self._checkpoint_migrations = []
+                self._charge_spin_model = False
+                self._descriptor_type = None
                 raise
+            if (
+                self._dpa_inference == "frozen"
+                and self._descriptor_type not in _FROZEN_DESCRIPTOR_TYPES
+            ):
+                raise ValueError(
+                    "DPA_INFERENCE=frozen supports only DPA4, DPA4C and "
+                    "DPA-4.5 checkpoints; this checkpoint declares descriptor "
+                    f"type {self._descriptor_type!r}. Use DPA_INFERENCE=eager."
+                )
+            self._guard_charge_spin(calculator)
             # Publish only after inspection succeeds. A failed load must not
             # turn a retry into access to an unvalidated task/head.
             self._calculator = calculator
-        return self._calculator
+            if self._dpa_inference == "eager":
+                self._runtime_calculator = calculator
+                self._frozen_info = {}
+            else:
+                self._runtime_calculator = self._resolve_frozen_runtime(calculator)
+        assert self._runtime_calculator is not None
+        return self._runtime_calculator
 
     def _require_safe_checkpoint(self) -> None:
         """Refuse a checkpoint that only loads with unsafe unpickling.
@@ -357,6 +428,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         if not isinstance(branches, dict) or not branches:
             self._active_head = None
             self._model_precision = _deepmd_precisions(model_def)
+            self._charge_spin_model = _charge_spin_embedding(model_def)
+            descriptor = model_def.get("descriptor", {})
+            self._descriptor_type = (
+                descriptor.get("type") if isinstance(descriptor, dict) else None
+            )
             return
 
         self._available_heads = list(branches)
@@ -394,6 +470,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         self._active_head = matches[0]
         selected = branches[self._active_head]
         self._model_precision = _deepmd_precisions(selected)
+        self._charge_spin_model = _charge_spin_embedding(selected)
+        descriptor = selected.get("descriptor", {})
+        self._descriptor_type = (
+            descriptor.get("type") if isinstance(descriptor, dict) else None
+        )
 
     @staticmethod
     def _torch_model(calculator):
@@ -429,6 +510,7 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         definition = state["_extra_state"]["model_params"]
         selected = definition.get("model_dict", {}).get(head, definition)
         descriptor = selected.get("descriptor", {})
+        self._descriptor_type = descriptor.get("type")
         prefix = f"model.{head}."
         expected = {}
         for key, value in state.items():
@@ -458,6 +540,28 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                         raise RuntimeError(f"Invalid DPA4C integer cache: {name}")
                     del expected[name]
                     self._checkpoint_migrations.append(f"upstream rebuilt {name}")
+        # DeepMD 3.2.1 exposes ``emask.type_mask`` buffers derived from the
+        # exclusion list rather than from checkpoint state. Ignore a missing
+        # checkpoint key only when that key ends in ``emask.type_mask``, the
+        # model declares no exclusions, and the runtime buffer is all ones.
+        exclude_types = descriptor.get("exclude_types")
+        exclusions_empty = exclude_types in (None, [], (), {})
+        if exclusions_empty:
+            for extra_name in sorted(set(actual) - set(expected)):
+                if not extra_name.endswith("emask.type_mask"):
+                    continue
+                buffer = actual[extra_name]
+                all_ones = False
+                if isinstance(buffer, torch.Tensor):
+                    if buffer.dtype == torch.bool:
+                        all_ones = bool(buffer.all())
+                    else:
+                        all_ones = bool(torch.all(buffer == 1))
+                if all_ones:
+                    del actual[extra_name]
+                    self._checkpoint_migrations.append(
+                        f"upstream derived {extra_name} (all ones, no exclusions)"
+                    )
         if not expected or expected.keys() != actual.keys():
             missing = sorted(actual.keys() - expected.keys())[:8]
             unused = sorted(expected.keys() - actual.keys())[:8]
@@ -469,9 +573,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
         widened: dict[str, list[str]] = {}
         for name, source in expected.items():
             loaded = actual[name]
-            # Upstream SeZM's documented unbridged, non-spin 1.1/1.2 -> 1.3
-            # migration changes only the schema marker. All other tensors
-            # must still compare exactly. Do not extend this to spin/bridging.
+            # Upstream's documented unbridged, non-spin DPA4 migration changes
+            # only the schema marker: records from 1.1 on need no parameter
+            # transformation and deepmd-kit 3.2.1 loads them as 1.5. All other
+            # tensors must still compare exactly; never extend this to spin or
+            # bridged descriptors.
             if (
                 name == "atomic_model.descriptor.version_tensor"
                 and descriptor.get("type") in {"dpa4", "sezm"}
@@ -481,11 +587,11 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 and descriptor.get("inner_clamp_f_inner") is None
                 and source.numel() == loaded.numel() == 1
                 and source.dtype == loaded.dtype == torch.float64
-                and float(source) in {1.1, 1.2}
-                and float(loaded) == 1.3
+                and 1.1 <= float(source) < 1.5
+                and float(loaded) == 1.5
             ):
                 self._checkpoint_migrations.append(
-                    f"upstream unbridged descriptor version {float(source)} -> 1.3"
+                    f"upstream unbridged descriptor version {float(source)} -> 1.5"
                 )
                 continue
             note = tensor_load_verdict(name, source, loaded.detach().cpu())
@@ -501,6 +607,393 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
                 f"{', …' if len(names) > 4 else ''})"
             )
         self._checkpoint_tensors_verified = True
+
+    def _validate_charge_spin_atoms(self, atoms) -> None:
+        """DPA-4.5 is a neutral singlet only in this round."""
+        if not self._charge_spin_model or atoms is None:
+            return
+        info = getattr(atoms, "info", {})
+        state = info.get("charge_spin")
+        if state is not None:
+            try:
+                values = [float(value) for value in state]
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    "DPA-4.5 requires atoms.info['charge_spin'] to be "
+                    f"[0, 1]; got {state!r}."
+                ) from exc
+            if values != [0.0, 1.0]:
+                raise ValueError(
+                    "DPA-4.5 is a neutral singlet only in this round: "
+                    f"atoms.info['charge_spin']={state!r} is not [0, 1]."
+                )
+        charge = info.get("charge")
+        if charge not in (None, 0, 0.0):
+            raise ValueError(
+                "DPA-4.5 is a neutral singlet only in this round: "
+                f"non-neutral charge {charge!r} is refused."
+            )
+        spin = info.get("spin")
+        if spin not in (None, 1, 1.0):
+            raise ValueError(
+                "DPA-4.5 is a neutral singlet only in this round: "
+                f"non-singlet spin multiplicity {spin!r} is refused."
+            )
+        info["charge_spin"] = [0, 1]
+
+    def _guard_charge_spin(self, calculator) -> None:
+        """Refuse non-neutral-singlet structures for DPA-4.5 before running."""
+        if not self._charge_spin_model:
+            return
+        calculate = getattr(calculator, "calculate", None)
+        if not callable(calculate):
+            return
+
+        def checked(atoms=None, *args, **kwargs):
+            target = atoms if atoms is not None else getattr(calculator, "atoms", None)
+            self._validate_charge_spin_atoms(target)
+            return calculate(target, *args, **kwargs)
+
+        calculator.calculate = checked
+
+    # ------------------------------------------------------------------
+    # DPA_INFERENCE=frozen: cache, export, parity and identity
+    # ------------------------------------------------------------------
+
+    def _configure_frozen_env(self) -> None:
+        """Pin the frozen inference policy before DeePMD is imported."""
+        triton = os.environ.get("DP_TRITON_INFER")
+        if triton is not None and str(triton).strip() == "3":
+            raise ValueError(
+                "DP_TRITON_INFER=3 lowers precision and is refused for "
+                "DPA_INFERENCE=frozen. Use DP_TRITON_INFER=0, 1 or 2."
+            )
+        os.environ["DP_TF32_INFER"] = "0"
+        os.environ["DP_AMP_INFER"] = "0"
+
+    def _effective_inference_env(self) -> dict[str, str]:
+        """The DP_*_INFER values that the archive is compiled against."""
+        if str(self._device).strip().lower() == "cpu":
+            triton = "0"
+            cuda = "0"
+        else:
+            triton = str(os.environ.get("DP_TRITON_INFER", "2")).strip() or "2"
+            cuda = str(os.environ.get("DP_CUDA_INFER", "1")).strip() or "1"
+        return {
+            "DP_TF32_INFER": "0",
+            "DP_AMP_INFER": "0",
+            "DP_TRITON_INFER": triton,
+            "DP_CUDA_INFER": cuda,
+        }
+
+    def _gpu_cache_identity(self) -> tuple[str, str, str]:
+        device = str(self._device).strip().lower()
+        if device == "cpu":
+            return "cpu", "", ""
+        try:
+            import torch  # noqa: PLC0415
+
+            if torch.cuda.is_available():
+                index = int(device.split(":", 1)[1]) if ":" in device else 0
+                if index >= torch.cuda.device_count():
+                    index = 0
+                props = torch.cuda.get_device_properties(index)
+                return (
+                    "cuda",
+                    str(props.name),
+                    f"{props.major}.{props.minor}",
+                )
+        except Exception:  # noqa: BLE001 - key records unknown instead of guessing
+            pass
+        return "cuda", "unknown", "unknown"
+
+    @staticmethod
+    def _file_sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as handle:
+            for block in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(block)
+        return digest.hexdigest()
+
+    @staticmethod
+    def _frozen_cache_root() -> Path:
+        base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+        return Path(base) / "mliport" / "dpa-frozen"
+
+    @staticmethod
+    def _distribution_version(name: str) -> str | None:
+        from importlib.metadata import PackageNotFoundError, version  # noqa: PLC0415
+
+        try:
+            return version(name)
+        except PackageNotFoundError:
+            return None
+
+    def _compute_frozen_cache_key(self, env_values: dict[str, str]) -> str:
+        device_type, gpu_name, capability = self._gpu_cache_identity()
+        payload = {
+            "checkpoint_sha256": self._file_sha256(self.model_path),
+            "head": self._active_head or self._head or "",
+            "descriptor_type": self._descriptor_type,
+            "deepmd_version": installed_deepmd_version(),
+            "torch_version": self._distribution_version("torch"),
+            "device_type": device_type,
+            "gpu_name": gpu_name,
+            "compute_capability": capability,
+            **env_values,
+        }
+        encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def _archive_name(self) -> str:
+        return f"{self.model_path.stem}-ase_single.pt2"
+
+    def _load_frozen_calculator(self, archive_path: Path):
+        from deepmd.calculator import DP  # noqa: PLC0415
+
+        return DP(model=str(archive_path), type_dict=None)
+
+    @staticmethod
+    def _close_calculator(calculator) -> None:
+        import contextlib
+
+        dp = getattr(calculator, "dp", None)
+        close = getattr(dp, "close", None)
+        if callable(close):
+            with contextlib.suppress(Exception):
+                close()
+
+    def _valid_cached_archive(self, final_dir: Path, key: str) -> Path | None:
+        manifest_path = final_dir / "manifest.json"
+        archive_path = final_dir / self._archive_name()
+        if not manifest_path.is_file() or not archive_path.is_file():
+            return None
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if manifest.get("key") != key:
+            return None
+        if manifest.get("archive_sha256") != self._file_sha256(archive_path):
+            return None
+        self._cached_manifest = manifest
+        return archive_path
+
+    def _resolve_frozen_runtime(self, eager):
+        """Return a cached frozen calculator or a lazy first-export wrapper."""
+        env_values = self._effective_inference_env()
+        key = self._compute_frozen_cache_key(env_values)
+        self._frozen_cache_key = key
+        self._frozen_effective_env = env_values
+        final_dir = self._frozen_cache_root() / key
+        archive_path = self._valid_cached_archive(final_dir, key)
+        self._frozen_info = {
+            "dpa_inference": "frozen",
+            "dpa_inference_env": dict(env_values),
+            "dpa_frozen_cache_key": key,
+            "dpa_frozen_cache_hit": False,
+            "dpa_frozen_archive_sha256": None,
+            "dpa_frozen_parity": None,
+        }
+        if archive_path is not None:
+            manifest = getattr(self, "_cached_manifest", {}) or {}
+            frozen = self._load_frozen_calculator(archive_path)
+            self._guard_charge_spin(frozen)
+            self._frozen_runtime_calc = frozen
+            self._frozen_info.update(
+                {
+                    "dpa_frozen_cache_hit": True,
+                    "dpa_frozen_archive_sha256": manifest.get("archive_sha256"),
+                    "dpa_frozen_parity": manifest.get("parity"),
+                }
+            )
+            return frozen
+        # Cache miss: export + parity can only run with the run's first
+        # structure, so wrap the validated eager calculator lazily.
+        self._install_lazy_frozen(eager)
+        return eager
+
+    def _install_lazy_frozen(self, eager) -> None:
+        original_calculate = eager.calculate
+
+        def lazy(atoms=None, properties=None, system_changes=None):
+            from ase.calculators.calculator import (  # noqa: PLC0415
+                all_changes,
+            )
+
+            target = atoms if atoms is not None else getattr(eager, "atoms", None)
+            if self._charge_spin_model:
+                self._validate_charge_spin_atoms(target)
+            if self._frozen_runtime_calc is None:
+                self._export_and_check_parity(eager, original_calculate, target)
+            frozen = self._frozen_runtime_calc
+            if frozen is None:  # pragma: no cover - defensive
+                raise RuntimeError("DPA frozen inference was not initialised.")
+            frozen.calculate(
+                target,
+                properties=["energy"] if properties is None else properties,
+                system_changes=all_changes
+                if system_changes is None
+                else system_changes,
+            )
+            eager.results = dict(frozen.results)
+            # ASE compares this copy with the next request. Without it every
+            # property of an unchanged structure would be computed again.
+            eager.atoms = None if target is None else target.copy()
+
+        eager.calculate = lazy
+
+    def _export_and_check_parity(self, eager, eager_calculate, atoms):
+        from ase.calculators.calculator import all_changes  # noqa: PLC0415
+
+        if atoms is None:
+            raise RuntimeError(
+                "DPA_INFERENCE=frozen needs the run's structure to run the "
+                "first-export parity gate."
+            )
+        key = self._frozen_cache_key
+        assert key is not None
+        root = self._frozen_cache_root()
+        root.mkdir(parents=True, exist_ok=True)
+        final_dir = root / key
+        archive_name = self._archive_name()
+        work = Path(tempfile.mkdtemp(prefix=f".{key}-", dir=str(root)))
+        export_calc = None
+        frozen_temp = None
+        try:
+            copy_path = work / self.model_path.name
+            shutil.copy2(self.model_path, copy_path)
+            from deepmd.calculator import DP  # noqa: PLC0415
+
+            export_calc = DP(
+                model=str(copy_path),
+                head=self._active_head,
+                type_dict=None,
+                freeze=True,
+            )
+            archive_temp = work / archive_name
+            if not archive_temp.is_file():
+                raise RuntimeError(
+                    "Upstream freeze did not produce the expected .pt2 archive "
+                    f"{archive_name!r}."
+                )
+            self._close_calculator(export_calc)
+            export_calc = None
+            gc.collect()
+            frozen_temp = self._load_frozen_calculator(archive_temp)
+            parity = self._parity_check(
+                eager_calculate, eager, frozen_temp, atoms, all_changes
+            )
+            archive_sha = self._file_sha256(archive_temp)
+            manifest = {
+                "schema": "mliport.dpa-frozen/1",
+                "key": key,
+                "checkpoint_sha256": manifest_checkpoint(self.model_path),
+                "head": self._active_head or self._head or "",
+                "descriptor_type": self._descriptor_type,
+                "deepmd_version": installed_deepmd_version(),
+                "torch_version": self._distribution_version("torch"),
+                "dpa_inference_env": dict(self._frozen_effective_env),
+                "archive_name": archive_name,
+                "archive_sha256": archive_sha,
+                "parity": parity,
+            }
+            (work / "manifest.json").write_text(
+                json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
+            self._close_calculator(frozen_temp)
+            frozen_temp = None
+            gc.collect()
+            if final_dir.exists():
+                shutil.rmtree(final_dir, ignore_errors=True)
+            os.replace(work, final_dir)
+            work = None  # type: ignore[assignment]
+            final_archive = final_dir / archive_name
+            if self._file_sha256(final_archive) != archive_sha:
+                raise RuntimeError("Frozen DPA archive changed while caching.")
+            frozen = self._load_frozen_calculator(final_archive)
+            if self._charge_spin_model:
+                self._apply_charge_spin_to(frozen)
+            self._frozen_runtime_calc = frozen
+            self._frozen_info.update(
+                {
+                    "dpa_frozen_cache_hit": False,
+                    "dpa_frozen_archive_sha256": archive_sha,
+                    "dpa_frozen_parity": parity,
+                }
+            )
+            return frozen
+        finally:
+            if export_calc is not None:
+                self._close_calculator(export_calc)
+            if frozen_temp is not None:
+                self._close_calculator(frozen_temp)
+            if work is not None and Path(work).exists():
+                shutil.rmtree(work, ignore_errors=True)
+
+    def _apply_charge_spin_to(self, calculator) -> None:
+        """Apply the neutral-singlet guard to a frozen calculator."""
+        if not self._charge_spin_model:
+            return
+        calculate = calculator.calculate
+
+        def checked(atoms=None, *args, **kwargs):
+            target = atoms if atoms is not None else getattr(calculator, "atoms", None)
+            self._validate_charge_spin_atoms(target)
+            return calculate(target, *args, **kwargs)
+
+        calculator.calculate = checked
+
+    def _parity_check(
+        self, eager_calculate, eager, frozen, atoms, all_changes
+    ) -> dict[str, object]:
+        import numpy as np  # noqa: PLC0415
+
+        eager_atoms = atoms.copy()
+        frozen_atoms = atoms.copy()
+        eager_calculate(
+            eager_atoms,
+            properties=["energy", "forces"],
+            system_changes=all_changes,
+        )
+        eager_energy = float(eager.results["energy"])
+        eager_forces = np.asarray(eager.results["forces"], dtype=float)
+        frozen.calculate(
+            frozen_atoms,
+            properties=["energy", "forces"],
+            system_changes=all_changes,
+        )
+        frozen_energy = float(frozen.results["energy"])
+        frozen_forces = np.asarray(frozen.results["forces"], dtype=float)
+        if eager_forces.shape != frozen_forces.shape:
+            raise RuntimeError(
+                "DPA frozen parity check failed: force arrays have different "
+                f"shapes ({eager_forces.shape} vs {frozen_forces.shape})."
+            )
+        n_atoms = max(1, len(atoms))
+        delta_e = abs(frozen_energy - eager_energy) / n_atoms
+        delta_f = (
+            float(np.max(np.abs(frozen_forces - eager_forces))) if n_atoms else 0.0
+        )
+        result = {
+            "energy_delta_eV_per_atom": delta_e,
+            "max_force_delta_eV_per_A": delta_f,
+            "threshold_energy_eV_per_atom": _FROZEN_PARITY_ENERGY_EV_PER_ATOM,
+            "threshold_force_eV_per_A": _FROZEN_PARITY_FORCE_EV_PER_A,
+            "passed": bool(
+                delta_e <= _FROZEN_PARITY_ENERGY_EV_PER_ATOM
+                and delta_f <= _FROZEN_PARITY_FORCE_EV_PER_A
+            ),
+        }
+        if not result["passed"]:
+            raise RuntimeError(
+                "DPA frozen parity check failed against the eager model: "
+                f"|dE|={delta_e:.3e} eV/atom (limit "
+                f"{_FROZEN_PARITY_ENERGY_EV_PER_ATOM:.1e}), max|dF|={delta_f:.3e} "
+                f"eV/A (limit {_FROZEN_PARITY_FORCE_EV_PER_A:.1e}). Refusing the run."
+            )
+        return result
 
     def _apply_device_env(self) -> None:
         """Validate process isolation; never reinterpret a visible ordinal."""
@@ -603,6 +1096,9 @@ class DPACalculatorWrapper(BaseMLIPCalculator):
             "declared_model_precision": list(self._model_precision),
             "checkpoint_tensors_verified": self._checkpoint_tensors_verified,
             "checkpoint_migrations": list(self._checkpoint_migrations),
+            "charge_spin": [0, 1] if self._charge_spin_model else None,
+            "dpa_inference": self._dpa_inference,
+            **self._frozen_info,
             "deepmd_evaluator": type(evaluator).__module__,
             "implemented_properties": self.implemented_properties,
             "has_stress": self.has_stress,
@@ -626,3 +1122,20 @@ def _deepmd_precisions(model_def: dict) -> list[str]:
 
     visit(model_def)
     return sorted(values)
+
+
+def _charge_spin_embedding(selected: dict) -> bool:
+    """Whether the selected DPA branch reads ``atoms.info["charge_spin"]``."""
+    if not isinstance(selected, dict):
+        return False
+    descriptor = selected.get("descriptor", {})
+    if not isinstance(descriptor, dict):
+        return False
+    return bool(descriptor.get("add_chg_spin_ebd")) or (
+        descriptor.get("default_chg_spin") is not None
+    )
+
+
+def manifest_checkpoint(path: Path) -> str:
+    """SHA-256 of the source checkpoint recorded in the frozen manifest."""
+    return DPACalculatorWrapper._file_sha256(path)

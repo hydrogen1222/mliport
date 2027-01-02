@@ -128,6 +128,8 @@ class ConfigScreen(Screen):
                 yield Select(
                     options=[
                         ("UMA (FAIRChem)", "uma"),
+                        ("SevenNet", "sevennet"),
+                        ("HyFF", "hyff"),
                         ("MACE", "mace"),
                         ("DPA (DeepMD-kit)", "dpa"),
                         ("GRACE", "grace"),
@@ -212,6 +214,70 @@ class ConfigScreen(Screen):
                     id="dpa-runtime-select",
                 )
 
+                dpa_inference = self.app.get_config("dpa_inference")
+                yield Label(
+                    "DPA Inference (blank = CLI default 'eager'):",
+                    id="dpa-inference-label",
+                )
+                yield Select(
+                    options=[
+                        ("eager (direct .pt inference)", "eager"),
+                        ("frozen (cached compiled .pt2 archive)", "frozen"),
+                    ],
+                    prompt="Use the CLI default (eager)",
+                    value=dpa_inference or Select.NULL,
+                    allow_blank=True,
+                    id="dpa-inference-select",
+                )
+
+                grace_runtime = self.app.get_config("grace_runtime")
+                yield Label(
+                    "GRACE Runtime (blank = CLI default 'tensorflow'):",
+                    id="grace-runtime-label",
+                )
+                yield Select(
+                    options=[
+                        ("tensorflow (SavedModel directory)", "tensorflow"),
+                        ("kokkos (.npz via grace-runtime)", "kokkos"),
+                    ],
+                    prompt="Use the CLI default (tensorflow)",
+                    value=grace_runtime or Select.NULL,
+                    allow_blank=True,
+                    id="grace-runtime-select",
+                )
+
+                accelerator = self.app.get_config("accelerator")
+                yield Label(
+                    "Accelerator (MACE/SevenNet; blank = none):",
+                    id="accelerator-label",
+                )
+                yield Select(
+                    options=[
+                        ("none (default)", "none"),
+                        ("cueq (cuEquivariance, optional extra)", "cueq"),
+                    ],
+                    prompt="Use the default (none)",
+                    value=accelerator or Select.NULL,
+                    allow_blank=True,
+                    id="accelerator-select",
+                )
+
+                hyff_engine = self.app.get_config("hyff_engine")
+                yield Label(
+                    "HyFF Engine (blank = CLI default 'eager'):",
+                    id="hyff-engine-label",
+                )
+                yield Select(
+                    options=[
+                        ("eager (native PyTorch FP32)", "eager"),
+                        ("fast (CUDA-only compiled, precision fp32)", "fast"),
+                    ],
+                    prompt="Use the CLI default (eager)",
+                    value=hyff_engine or Select.NULL,
+                    allow_blank=True,
+                    id="hyff-engine-select",
+                )
+
                 yield Label(
                     "NEP Runtime (required for NEP; never inferred):",
                     id="nep-runtime-label",
@@ -237,7 +303,11 @@ class ConfigScreen(Screen):
 
                 yield Label("UMA Inference Mode:", id="inference-mode-label")
                 yield Select(
-                    options=[("default", "default"), ("turbo", "turbo")],
+                    options=[
+                        ("default", "default"),
+                        ("turbo", "turbo"),
+                        ("fp64", "fp64"),
+                    ],
                     value=self.app.get_config("inference_mode", "default"),
                     id="inference-mode-select",
                 )
@@ -1039,7 +1109,7 @@ class ConfigScreen(Screen):
         is_mace = model_type == "mace"
         is_grace = model_type == "grace"
         is_nep = model_type == "nep"
-        has_head = model_type in {"mace", "dpa"}
+        has_head = model_type in {"mace", "dpa", "sevennet"}
 
         task_label = self.query_one("#task-type-label", Label)
         task_label.update("Task Type:" if is_uma else "System Type:")
@@ -1344,8 +1414,7 @@ class ConfigScreen(Screen):
                 np.count_nonzero(np.asarray(endpoint.image_shifts).any(axis=1))
             )
             lines.append(
-                f"Winding: present (explicit lattice shifts on "
-                f"{shifted_atoms} atoms)"
+                f"Winding: present (explicit lattice shifts on {shifted_atoms} atoms)"
             )
         else:
             lines.append("Winding: none")
@@ -1497,7 +1566,7 @@ class ConfigScreen(Screen):
         if model_type == "mace":
             dtype_select = self.query_one("#dtype-select", Select)
             self.app.update_config("default_dtype", str(dtype_select.value))
-        if model_type in {"mace", "dpa"}:
+        if model_type in {"mace", "dpa", "sevennet"}:
             head = self.query_one("#head-input", Input).value.strip()
             self.app.update_config("head", head or None)
         else:
@@ -1513,6 +1582,42 @@ class ConfigScreen(Screen):
             self.app.update_config("dpa_runtime", runtime)
         else:
             self.app.update_config("dpa_runtime", None)
+        if model_type == "dpa":
+            inference_select = self.query_one("#dpa-inference-select", Select)
+            inference = (
+                None
+                if inference_select.value is Select.NULL
+                else str(inference_select.value)
+            )
+            self.app.update_config("dpa_inference", inference)
+        else:
+            self.app.update_config("dpa_inference", None)
+        if model_type == "grace":
+            grace_select = self.query_one("#grace-runtime-select", Select)
+            grace_runtime = (
+                None if grace_select.value is Select.NULL else str(grace_select.value)
+            )
+            self.app.update_config("grace_runtime", grace_runtime)
+        else:
+            self.app.update_config("grace_runtime", None)
+        if model_type in {"mace", "sevennet"}:
+            accelerator_select = self.query_one("#accelerator-select", Select)
+            accelerator = (
+                None
+                if accelerator_select.value is Select.NULL
+                else str(accelerator_select.value)
+            )
+            self.app.update_config("accelerator", accelerator)
+        else:
+            self.app.update_config("accelerator", None)
+        if model_type == "hyff":
+            hyff_select = self.query_one("#hyff-engine-select", Select)
+            hyff_engine = (
+                None if hyff_select.value is Select.NULL else str(hyff_select.value)
+            )
+            self.app.update_config("hyff_engine", hyff_engine)
+        else:
+            self.app.update_config("hyff_engine", None)
         if model_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415
                 normalize_device_for_nep,
@@ -1708,7 +1813,14 @@ class ConfigScreen(Screen):
                     npt_model_type = canonical_model_type(self._current_model_type())
                 except ValueError:
                     npt_model_type = ""
-                if npt_model_type not in {"uma", "mace", "grace", "dpa"}:
+                if npt_model_type not in {
+                    "uma",
+                    "mace",
+                    "grace",
+                    "dpa",
+                    "sevennet",
+                    "hyff",
+                }:
                     self.notify(
                         "NPT supports only UMA/MACE/GRACE/DPA", severity="error"
                     )

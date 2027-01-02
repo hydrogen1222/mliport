@@ -178,9 +178,19 @@ BUILTIN_DEFAULTS: dict[str, dict[str, Any]] = {
         # float32 with --dtype float32 / DEFAULT_DTYPE=float32 for throughput.
         "default_dtype": "float64",
         "head": None,
+        "accelerator": "none",
     },
-    "calculator.dpa": {},
+    "calculator.dpa": {
+        "dpa_inference": "eager",
+    },
+    "calculator.sevennet": {
+        "accelerator": "none",
+    },
+    "calculator.hyff": {
+        "hyff_engine": "eager",
+    },
     "calculator.grace": {
+        "grace_runtime": "tensorflow",
         # TensorFlow otherwise commonly reserves nearly all visible VRAM.
         "gpu_memory_growth": True,
         # Verlet-style neighbor-list cache.  The periodic-image multiset is
@@ -234,6 +244,8 @@ def _neutral_model_section() -> list[str]:
         "#   MODEL_TYPE = UMA    TASK = omat    # UMA task family: omat/omol/...",
         "#   MODEL_TYPE = MACE   TASK = bulk    # optional: HEAD, DEFAULT_DTYPE",
         "#   MODEL_TYPE = DPA    TASK = bulk    HEAD = Omat24",
+        "#   MODEL_TYPE = SEVENNET TASK = bulk  # optional: HEAD (modal)",
+        "#   MODEL_TYPE = HYFF   TASK = bulk    # HYFF_ENGINE = eager|fast",
         "#   MODEL_TYPE = GRACE  TASK = bulk    # optional: NEIGHBOR_CACHE",
         "#   MODEL_TYPE = NEP    TASK = bulk    NEP_RUNTIME = ase|gpumd",
         "#                       (gpumd also needs NEP_GPUMD_COMMAND)",
@@ -275,11 +287,21 @@ def _engine_model_section(engine: str, calc_type: str) -> list[str]:
         lines.append("# Optional MACE fields:")
         lines.append("# HEAD = default")
         lines.append("# DEFAULT_DTYPE = float64")
+        lines.append("# ACCELERATOR = none  # none | cueq")
     elif normalized == "dpa":
         lines.append("TASK = bulk")
         lines.append("HEAD = Omat24  # branch of the multi-task checkpoint")
+        lines.append("# DPA_INFERENCE = eager  # eager | frozen (DPA4/DPA4C/DPA-4.5)")
+    elif normalized == "sevennet":
+        lines.append("TASK = bulk")
+        lines.append("# HEAD = mpa  # modal for multi-task checkpoints")
+        lines.append("# ACCELERATOR = none  # none | cueq")
+    elif normalized == "hyff":
+        lines.append("TASK = bulk")
+        lines.append("HYFF_ENGINE = eager  # eager | fast (fast is CUDA-only)")
     elif normalized == "grace":
         lines.append("TASK = bulk")
+        lines.append("GRACE_RUNTIME = tensorflow  # tensorflow | kokkos")
         lines.append("# Optional GRACE fields:")
         lines.append("# NEIGHBOR_CACHE = true")
         lines.append("# NEIGHBOR_SKIN = 1.5")

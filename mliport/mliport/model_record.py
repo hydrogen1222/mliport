@@ -35,6 +35,8 @@ BACKEND_DISTRIBUTIONS = {
     "mace": "mace-torch",
     "dpa": "deepmd-kit",
     "grace": "tensorpotential",
+    "sevennet": "sevenn",
+    "hyff": "hyff",
     # NEP-ASE carries its own inference implementation inside ``calorine``;
     # the native runtime's identity is the ``gpumd`` binary (hash + version),
     # recorded separately because it is not a Python distribution.
@@ -49,6 +51,8 @@ def framework_distributions(model_type: str, model_path: str | Path) -> tuple[st
             ("tensorflow",) if Path(model_path).suffix.lower() == ".pb" else ("torch",)
         )
     if model_type == "grace":
+        if Path(model_path).suffix.lower() == ".npz":
+            return ("grace-runtime", "grace-runtime-cuda12")
         return ("tensorflow",)
     if model_type == "nep":
         # Both NEP runtimes need ASE for the structure/trajectory contract, and
@@ -155,7 +159,9 @@ def build_model_record(
         )
     calculator_options = dict(resolved.calculator_options)
     dtype_requested = calculator_options.get("default_dtype")
-    dtype_effective = info.get("default_dtype")
+    dtype_effective = info.get("dtype_effective")
+    if dtype_effective is None:
+        dtype_effective = info.get("default_dtype")
     if dtype_effective is None and info.get("model_precision"):
         dtype_effective = info["model_precision"]
     head_requested = calculator_options.get("head")
@@ -183,6 +189,12 @@ def build_model_record(
         # DPA runs in one of two *environments*; which one produced a number is
         # part of the model identity (they carry different deepmd-kit versions).
         "dpa_runtime": info.get("dpa_runtime"),
+        "dpa_inference": info.get("dpa_inference"),
+        "grace_runtime": info.get("grace_runtime"),
+        "accelerator": info.get("accelerator"),
+        "modal": info.get("modal"),
+        "hyff_engine": info.get("hyff_engine"),
+        "hyff_json_sha256": info.get("hyff_json_sha256"),
         "checkpoint_tensors_verified": info.get("checkpoint_tensors_verified"),
         "inference_preset": info.get("inference_preset"),
         "nitro_enabled": info.get("nitro_enabled"),
@@ -197,6 +209,7 @@ def build_model_record(
         "task": resolved.task,
         "head_requested": head_requested,
         "head_effective": head_effective,
+        "charge_spin": info.get("charge_spin"),
         "dtype_requested": dtype_requested,
         "dtype_effective": dtype_effective,
         # DFT-D3 (or any other dispersion correction) is part of the model

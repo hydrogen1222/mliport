@@ -166,6 +166,8 @@ class CalculatorFactory:
             d3_xc=kwargs.get("d3_xc"),
             d3_damping=kwargs.get("d3_damping"),
             d3_cutoff=kwargs.get("d3_cutoff"),
+            head=kwargs.get("head"),
+            model_path=model_path,
         )
 
         if m_type in UMA_ALIASES:
@@ -192,6 +194,7 @@ class CalculatorFactory:
                 task=normalized_task,
                 default_dtype=kwargs.get("default_dtype", "float64"),
                 head=kwargs.get("head"),
+                accelerator=kwargs.get("accelerator", "none"),
             )
         elif m_type == "dpa":
             from mliport.calculators.dpa_calc import (
@@ -204,21 +207,53 @@ class CalculatorFactory:
                 task=normalized_task,
                 head=kwargs.get("head"),
                 dpa_runtime=kwargs.get("dpa_runtime", "current"),
+                dpa_inference=kwargs.get("dpa_inference", "eager"),
             )
         elif m_type == "grace":
             from mliport.calculators.grace_calc import (
                 GRACECalculatorWrapper,  # noqa: PLC0415
             )
 
+            grace_kwargs = {
+                key: kwargs[key]
+                for key in (
+                    "cpu_threads",
+                    "gpu_memory_growth",
+                    "gpu_memory_limit_mb",
+                    "neighbor_cache",
+                    "neighbor_skin",
+                    "grace_runtime",
+                )
+                if key in kwargs
+            }
             base = GRACECalculatorWrapper(
                 model_path=model_path,
                 device=device,
                 task=normalized_task,
-                cpu_threads=kwargs.get("cpu_threads"),
-                gpu_memory_growth=kwargs.get("gpu_memory_growth", True),
-                gpu_memory_limit_mb=kwargs.get("gpu_memory_limit_mb"),
-                neighbor_cache=kwargs.get("neighbor_cache", True),
-                neighbor_skin=kwargs.get("neighbor_skin", 1.5),
+                **grace_kwargs,
+            )
+        elif m_type == "sevennet":
+            from mliport.calculators.sevennet_calc import (  # noqa: PLC0415
+                SevenNetCalculatorWrapper,
+            )
+
+            base: BaseMLIPCalculator = SevenNetCalculatorWrapper(
+                model_path=model_path,
+                device=device,
+                task=normalized_task,
+                head=kwargs.get("head"),
+                accelerator=kwargs.get("accelerator", "none"),
+            )
+        elif m_type == "hyff":
+            from mliport.calculators.hyff_calc import (  # noqa: PLC0415
+                HyFFCalculatorWrapper,
+            )
+
+            base: BaseMLIPCalculator = HyFFCalculatorWrapper(
+                model_path=model_path,
+                device=device,
+                task=normalized_task,
+                hyff_engine=kwargs.get("hyff_engine", "eager"),
             )
         elif m_type == "nep":
             from mliport.backend_selection import (  # noqa: PLC0415

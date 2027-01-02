@@ -8,20 +8,30 @@ and other low-level packages. When two backends need *different* versions of the
 library (MACE wants PyTorch 2.8, DPA needs 2.11, GRACE runs on TensorFlow), putting
 them in one environment creates unsolvable version conflicts.
 
-mliport solves this by building **one virtual environment per backend**. Each
-environment contains mliport itself plus that backend's stack, and the `mliport`
-command inside it can only call that backend. This keeps every dependency chain clean
-and every run reproducible.
+mliport groups backends into **one virtual environment per compatible stack** (six
+environments for seven backends). Each environment contains mliport itself plus its
+owners' stacks; where two engines share it, the installer writes the union of both
+owners' pins into one constraints file so installing one now cannot move the other's
+versions later. Each `mliport` command inside an environment can call that
+environment's engines. This keeps every dependency chain clean and every run
+reproducible.
 
 | Backend | Environment | What it can run |
 |---|---|---|
-| UMA (FAIRChem) | `.venv` | UMA checkpoints only |
-| MACE | `.venv-mace` | MACE checkpoints only |
+| UMA (FAIRChem) | `.venv` | UMA and SevenNet (shared) |
+| SevenNet | `.venv` | UMA and SevenNet (shared) |
+| MACE | `.venv-mace` | MACE and HyFF (shared) |
+| HyFF | `.venv-mace` | MACE and HyFF (shared) |
 | DPA (DeePMD-kit) | `.venv-dpa` | DPA checkpoints only |
-| GRACE | `.venv-grace` | GRACE checkpoints only |
+| GRACE | `.venv-grace` | GRACE SavedModel or `.npz` (TensorFlow / grace-runtime) |
 | NEP (Calorine / GPUMD) | `.venv-nep` | NEP potentials only |
 
 You only need the backends you use. If you only work with MACE, install only MACE.
+To add HyFF later, run `--engines hyff`: it joins the existing `.venv-mace` without
+reinstalling MACE (or `--engines mace hyff` to install both). `--clean` on a shared
+environment must name every owner (`--clean --engines mace hyff`); naming only one
+is refused with the exact rebuild command. SevenNet joins `.venv` the same way with
+UMA.
 
 ## Prerequisites
 
@@ -98,6 +108,15 @@ The whole process is deterministic: the same command on the same machine produce
 same environments, because the framework versions are pinned in the compatibility
 registry (`mliport/mliport/install/compatibility.py`).
 
+`--source china` probes the mainland mirrors as data: it checks that each index lists
+the exact versions the plan pins, inspects the final file host, measures one range
+download per mirror, and ranks them by estimated total time. PyPI and PyTorch mirrors
+are selected independently. A failed download step is retried once with the next-ranked
+mirror without changing any pin, and the source used is recorded in the environment
+inventory. Git dependencies receive a `git ls-remote` check first; if a repository is
+unreachable that engine is skipped and the two ways out (a GitHub proxy or
+`--github-mirror`) are printed.
+
 ### Useful installer flags
 
 | Flag | What it does |
@@ -107,6 +126,9 @@ registry (`mliport/mliport/install/compatibility.py`).
 | `--skip-doctor` | Skip the verification step at the end |
 | `--python 3.12` | Force a specific Python version (must satisfy every named backend) |
 | `--source offline` | Use a prepared wheel cache instead of downloading |
+| `--source china` | Measure mainland PyPI and PyTorch mirrors, then use the fastest (Enter accepts in a terminal; `--non-interactive` takes the fastest) |
+| `--benchmark-sources` | Print the mirror probe table and exit without installing |
+| `--github-mirror PREFIX` | Put `PREFIX` in place of `https://github.com/` for child git processes (`url.PREFIX.insteadOf`), e.g. `https://<proxy>/https://github.com/`. GitLab (Calorine, for NEP) is not rewritten |
 
 ## NEP: an opt-in backend
 
@@ -136,11 +158,13 @@ See [NEP](backends/nep.md) for build instructions and runtime details.
 <!-- BEGIN GENERATED: backend-matrix -->
 | Backend | Environment | Python | Runtime stack |
 |---|---|---|---|
-| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.25.0` (torch 2.13.0) |
-| MACE | `.venv-mace` | 3.10, 3.11, 3.12, 3.13 | `mace-torch==0.3.16` (torch 2.8.0) |
-| DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit @ git+https://github.com/deepmodeling/deepmd-kit.git@0edeaef5617e9878edeb2346bf37bb6a035a4f51` (torch 2.11.0) |
-| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
+| UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.27.0` (torch 2.13.0) |
+| MACE | `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
+| DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
+| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
 | GRACE | `.venv-grace` | 3.10, 3.11, 3.12, 3.13 | `tensorpotential==0.6.0` (tensorflow 2.20.0) |
+| SevenNet | `.venv` | 3.11, 3.12, 3.13 | `sevenn==0.13.0` (torch 2.13.0) |
+| HyFF | `.venv-mace` | 3.11, 3.12, 3.13 | `hyff @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff` (torch 2.8.0) |
 <!-- END GENERATED -->
 
 The `Python` column shows the versions the installer will accept for that backend.
@@ -255,6 +279,8 @@ carries no kernels below Turing, so Volta stays on `cu126`.
 | DPA | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test |
 | NEP | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | experimental |
 | GRACE | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | experimental |
+| SEVENNET | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test |
+| HYFF | experimental | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test | needs runtime smoke test |
 <!-- END GENERATED -->
 
 Read the cells carefully: `experimental` means the upstream framework does not test

@@ -61,6 +61,20 @@ _ENGINE_SPECS: dict[str, dict[str, str]] = {
         "framework": "torch",
         "install": "Install deepmd-kit[torch] in the dedicated .venv-dpa environment.",
     },
+    "hyff": {
+        "label": "HyFF",
+        "distribution": "hyff",
+        "module": "hyff.calculator",
+        "framework": "torch",
+        "install": "Install HyFF in the shared .venv-mace environment: ./scripts/install_mliport.sh --engines hyff",
+    },
+    "sevennet": {
+        "label": "SevenNet",
+        "distribution": "sevenn",
+        "module": "sevenn.calculator",
+        "framework": "torch",
+        "install": "Install SevenNet in the shared .venv environment: ./scripts/install_mliport.sh --engines sevennet",
+    },
     "grace": {
         "label": "GRACE",
         "distribution": "tensorpotential",
@@ -237,16 +251,13 @@ def _runtime_probe(
     spec = _ENGINE_SPECS[engine]
     selected_framework = framework or spec["framework"]
     compute_target = "cpu" if device == "cpu" else "cuda"
-    # NEP: the GPU runtimes need a gpumd binary; let the caller pass one
-    # explicitly instead of guessing from PATH only.
-    gpumd_env = str(os.environ.get("MLIPORT_GPUMD_COMMAND") or "")
     script = f"""
 import importlib
 import json
 
 payload = {{"ok": False}}
 try:
-    importlib.import_module({spec['module']!r})
+    importlib.import_module({spec["module"]!r})
     payload["framework"] = {selected_framework!r}
     if payload["framework"] == "torch":
         import torch
@@ -296,8 +307,16 @@ try:
                 getattr(importlib.import_module("ase"), "__version__", "unknown")
             ),
         )
-        gpumd_path = shutil.which("gpumd") or {gpumd_env!r}
-        payload["gpumd_path"] = gpumd_path or None
+        try:
+            from mliport.gpumd.process import resolve_gpumd_executable
+            resolved_gpumd, resolved_source = resolve_gpumd_executable(None)
+            gpumd_path = str(resolved_gpumd)
+            gpumd_source = resolved_source
+        except Exception:
+            gpumd_path = None
+            gpumd_source = None
+        payload["gpumd_path"] = gpumd_path
+        payload["gpumd_path_source"] = gpumd_source
         payload["native_gpumd_available"] = bool(gpumd_path)
         if gpumd_path:
             banner = subprocess.run(
@@ -313,7 +332,8 @@ try:
         if target == "cuda" and not gpumd_path:
             raise RuntimeError(
                 "GPU NEP (Calorine GPUNEP or native gpumd) requires a gpumd "
-                "executable; none was found on PATH or via MLIPORT_GPUMD_COMMAND"
+                "executable; lookup order: NEP_GPUMD_COMMAND/--gpumd-command, "
+                "MLIPORT_GPUMD_COMMAND, <repo>/.gpumd/gpumd, PATH"
             )
     else:
         import tensorflow as tf
@@ -409,6 +429,11 @@ def _model_probe(
     structure_path: Path | None = None,
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
+    grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
+    accelerator: str | None = None,
+    nep_runtime: str | None = None,
 ) -> dict[str, Any]:
     """Load a selected model and optionally evaluate one structure in a child."""
     probe_device = "cuda" if device.startswith("cuda") else device
@@ -420,6 +445,16 @@ def _model_probe(
         "engine": engine,
         "probe_engine": probe_engine,
         "dpa_runtime": runtime,
+        "dpa_inference": dpa_inference,
+        "grace_runtime": grace_runtime,
+        "hyff_engine": hyff_engine,
+        "accelerator": accelerator,
+        "nep_runtime": ((nep_runtime or "ase") if probe_engine == "nep" else None),
+        "nep_cuda_smoke": bool(
+            probe_engine == "nep"
+            and str(probe_device).startswith("cuda")
+            and structure_path is None
+        ),
         "device": probe_device,
         "model_path": str(model_path.resolve()),
         "task": task,
@@ -449,6 +484,65 @@ try:
         options["default_dtype"] = request["default_dtype"]
     if request["probe_engine"] == "dpa" and request["dpa_runtime"]:
         options["dpa_runtime"] = request["dpa_runtime"]
+    if request["probe_engine"] == "dpa" and request.get("dpa_inference"):
+        options["dpa_inference"] = request["dpa_inference"]
+    if request["probe_engine"] == "grace" and request.get("grace_runtime"):
+        options["grace_runtime"] = request["grace_runtime"]
+    if request["probe_engine"] == "hyff" and request.get("hyff_engine"):
+        options["hyff_engine"] = request["hyff_engine"]
+    if request.get("accelerator"):
+        options["accelerator"] = request["accelerator"]
+    if request["probe_engine"] == "nep" and request.get("nep_runtime") == "ase":
+        options["nep_runtime"] = "ase"
+    if request["probe_engine"] == "nep" and request.get("nep_runtime") == "gpumd":
+        from types import SimpleNamespace
+        from mliport.gpumd.runner import NativeGPUMDRunner
+        from mliport.nep_model_format import read_nep_model_metadata
+        if request["structure_path"] is not None:
+            probe_atoms = read(request["structure_path"], index=-1)
+        else:
+            meta = read_nep_model_metadata(request["model_path"])
+            symbol = meta["element_types"][0]
+            from ase import Atoms
+            probe_atoms = Atoms(
+                f"{{symbol}}2",
+                positions=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+                cell=[10.0, 10.0, 10.0],
+                pbc=True,
+            )
+        native_engine = SimpleNamespace(
+            gpumd_command=None,
+            nep_path=request["model_path"],
+            task=request["task"],
+            device=request["device"],
+        )
+        with tempfile.TemporaryDirectory(prefix="mliport-doctor-nep-") as directory:
+            result = NativeGPUMDRunner(
+                native_engine,
+                calc_type="sp",
+                output_dir=directory,
+                nep_path=request["model_path"],
+                verbose=False,
+            ).execute(probe_atoms)
+        energy = float(result["energy"])
+        forces = np.asarray(result["forces"], dtype=float)
+        if not np.isfinite(energy) or not np.all(np.isfinite(forces)):
+            raise RuntimeError("model returned a non-finite energy or force")
+        payload.update(
+            model_type="nep",
+            task=str(request["task"]),
+            model_precision="float32",
+            evaluation={{
+                "atoms": int(len(probe_atoms)),
+                "energy_eV": energy,
+                "max_force_eV_A": float(np.max(np.linalg.norm(forces, axis=1))),
+                "stress_checked": bool(result.get("stress") is not None),
+                "probe": "nep_cuda_single_point",
+            }},
+        )
+        payload["ok"] = True
+        print({_PROBE_SENTINEL!r} + json.dumps(payload, sort_keys=True))
+        raise SystemExit(0)
     wrapper = CalculatorFactory.create(
         request["probe_engine"],
         request["model_path"],
@@ -467,6 +561,7 @@ try:
         available_heads=info.get("available_heads", []),
         model_precision=info.get("model_precision", info.get("default_dtype")),
         dpa_runtime=info.get("dpa_runtime"),
+        dpa_inference=info.get("dpa_inference"),
         deepmd_version=info.get("deepmd_version"),
     )
     if request["structure_path"] is not None:
@@ -499,6 +594,31 @@ try:
         else:
             evaluation["stress_checked"] = False
         payload["evaluation"] = evaluation
+    elif request.get("nep_cuda_smoke"):
+        # On CUDA, --engine nep --model nep.txt runs one real single point so
+        # a GPUMD model-format mismatch is visible in doctor itself.
+        from ase import Atoms
+        from mliport.nep_model_format import read_nep_model_metadata
+
+        meta = read_nep_model_metadata(request["model_path"])
+        symbol = meta["element_types"][0]
+        atoms = Atoms(
+            f"{{symbol}}2",
+            positions=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+            cell=[10.0, 10.0, 10.0],
+            pbc=True,
+        )
+        atoms.calc = calculator
+        energy = float(atoms.get_potential_energy())
+        forces = np.asarray(atoms.get_forces(), dtype=float)
+        if not np.isfinite(energy) or not np.all(np.isfinite(forces)):
+            raise RuntimeError("model returned a non-finite energy or force")
+        payload["evaluation"] = {{
+            "atoms": int(len(atoms)),
+            "energy_eV": energy,
+            "max_force_eV_A": float(np.max(np.linalg.norm(forces, axis=1))),
+            "probe": "nep_cuda_single_point",
+        }}
     payload["ok"] = True
 except BaseException as exc:
     payload.update(error_type=type(exc).__name__, error=str(exc))
@@ -609,47 +729,17 @@ def _gpu_architecture_evidence(
     source of the classification; if it is unavailable the registry state is
     used instead of guessing.
     """
-    from mliport.install.compatibility import classify_gpu  # noqa: PLC0415
+    from mliport.install.compatibility import (  # noqa: PLC0415
+        architecture_verification,
+        classify_gpu,
+    )
 
     arch = classify_gpu(major, minor)
     if arch is None:
         return None
-    classification: str | None = None
-    real_hardware = False
-    try:
-        from importlib.resources import files  # noqa: PLC0415
-
-        raw = (
-            files("mliport") / "data" / "compatibility" / "gpu_architecture_theory.json"
-        ).read_text(encoding="utf-8")
-        audit = json.loads(raw)
-        for entry in audit.get("entries", []):
-            if entry.get("backend") == engine and [major, minor] in entry.get(
-                "compute_capabilities", []
-            ):
-                classification = str(entry.get("support_classification"))
-                real_hardware = bool(entry.get("real_hardware_tested"))
-                break
-    except (OSError, ValueError, KeyError, TypeError):
-        classification = None
-    audit_engine = "dpa" if engine == "dpa-legacy" else engine
-    if classification is None and audit_engine in {
-        "mace",
-        "dpa",
-        "grace",
-        "uma",
-        "nep",
-    }:
-        from mliport.install.compatibility import (  # noqa: PLC0415
-            get_backend_arch_profile,
-        )
-
-        profile = get_backend_arch_profile(audit_engine, arch.name)
-        classification = (
-            "experimental"
-            if profile and not profile.upstream_supported
-            else "resolver_only"
-        )
+    # One shared field with the installer planner (§5.11): classification and
+    # real_hardware_tested come from the packaged audit JSON / registry.
+    classification, real_hardware = architecture_verification(engine, major, minor)
     labels = {
         "hardware_verified": "verified on real mliport hardware (V100 acceptance)",
         "binary_theory_verified": "binary-theory verified (exact wheel/native audit)",
@@ -777,6 +867,11 @@ def run_diagnostics(
     structure_path: str | Path | None = None,
     default_dtype: str = "float64",
     dpa_runtime: str | None = None,
+    dpa_inference: str | None = None,
+    grace_runtime: str | None = None,
+    hyff_engine: str | None = None,
+    accelerator: str | None = None,
+    nep_runtime: str | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """Run inventory checks and, when selected, one engine runtime probe.
 
@@ -790,6 +885,7 @@ def run_diagnostics(
         default_dtype: MACE dtype used for the model probe.
         dpa_runtime: ``current``/``legacy`` for DPA probes; ``dpa-legacy``
             selects ``legacy`` automatically.
+        dpa_inference: ``eager``/``frozen`` for DPA probes.
 
     Returns:
         Tuple of (results list, number of failures).
@@ -1015,19 +1111,22 @@ def run_diagnostics(
 
     # ``dpa`` and ``dpa-legacy`` are two environments for the *same*
     # distribution; seeing deepmd-kit once is not a multi-engine environment.
+    # Engines that intentionally share one environment (environment mates) are
+    # not an isolation warning either.
+    from mliport.install.compatibility import ALL_BACKENDS  # noqa: PLC0415
+
+    installed_engines = [
+        name for name, version in installed_versions.items() if version is not None
+    ]
     installed_labels = list(
-        dict.fromkeys(
-            _ENGINE_SPECS[name]["label"]
-            for name, version in installed_versions.items()
-            if version is not None
-        )
+        dict.fromkeys(_ENGINE_SPECS[name]["label"] for name in installed_engines)
     )
-    installed_distributions = {
-        _ENGINE_SPECS[name]["distribution"]
-        for name, version in installed_versions.items()
-        if version is not None
+    installed_envs = {
+        ALL_BACKENDS[name].venv_name
+        for name in installed_engines
+        if name in ALL_BACKENDS
     }
-    if len(installed_distributions) > 1:
+    if len(installed_envs) > 1:
         checks.append(
             {
                 "name": "Environment isolation",
@@ -1076,6 +1175,13 @@ def run_diagnostics(
         )
 
     torch_ver = _distribution_version("torch")
+    from mliport.install.compatibility import (  # noqa: PLC0415
+        BACKENDS as _COMPAT_BACKENDS,
+        framework_versions as _compat_framework_versions,
+    )
+
+    matrix_fairchem = _COMPAT_BACKENDS["uma"].version
+    matrix_torch = "/".join(_compat_framework_versions(_COMPAT_BACKENDS["uma"]))
     if installed_versions["uma"] is not None and torch_ver is not None:
         fairchem_torch_requirement = None
         try:
@@ -1102,10 +1208,10 @@ def run_diagnostics(
                     "detail": (
                         f"Installed torch {torch_ver} does not satisfy FairChem's "
                         f"declared requirement {fairchem_torch_requirement}. "
-                        "The mliport compatibility matrix selects torch 2.8.x for "
-                        "fairchem-core 2.21.0; a patch-version deviation is a "
-                        "warning, not a failure. Runtime versions are recorded "
-                        "in MD artifacts.json."
+                        "The mliport compatibility matrix selects torch "
+                        f"{matrix_torch} for fairchem-core {matrix_fairchem}; "
+                        "a patch-version deviation is a warning, not a failure. "
+                        "Runtime versions are recorded in MD artifacts.json."
                     ),
                 }
             )
@@ -1217,7 +1323,8 @@ def run_diagnostics(
                     {
                         "name": "CUDA runtime",
                         "value": (
-                            f"gpumd executable probe: {gpumd_path}"
+                            f"gpumd executable probe: {gpumd_path} "
+                            f"(from {runtime.get('gpumd_path_source')})"
                             if gpumd_path
                             else "no gpumd executable found"
                         ),
@@ -1225,8 +1332,9 @@ def run_diagnostics(
                         "detail": (
                             "NEP GPU work runs inside a spawned gpumd process; "
                             "verify the device there (mliport records the actual "
-                            "GPU UUID per run). Set MLIPORT_GPUMD_COMMAND or put "
-                            "gpumd on PATH."
+                            "GPU UUID per run). Lookup order: NEP_GPUMD_COMMAND/"
+                            "--gpumd-command, MLIPORT_GPUMD_COMMAND, "
+                            "<repo>/.gpumd/gpumd, then PATH."
                             if not gpumd_path
                             else "The spawned gpumd process performs the CUDA "
                             "work; numpy itself has no CUDA context by design."
@@ -1378,13 +1486,22 @@ def run_diagnostics(
             }
         )
     else:
-        wrong_kind = (target_engine == "grace" and not mp.is_dir()) or (
-            target_engine in {"uma", "mace", "dpa"} and not mp.is_file()
+        grace_kokkos = target_engine == "grace" and grace_runtime == "kokkos"
+        grace_tensorflow = target_engine == "grace" and not grace_kokkos
+        grace_wrong = (grace_tensorflow and not mp.is_dir()) or (
+            grace_kokkos and not (mp.is_file() and mp.suffix.lower() == ".npz")
+        )
+        wrong_kind = (target_engine == "grace" and grace_wrong) or (
+            target_engine in {"uma", "mace", "dpa", "sevennet", "hyff"}
+            and not mp.is_file()
         )
         if wrong_kind:
-            expected = (
-                "SavedModel directory" if target_engine == "grace" else "model file"
-            )
+            if grace_kokkos:
+                expected = ".npz model file (GRACE_RUNTIME=kokkos; tensorflow needs a SavedModel directory)"
+            elif grace_tensorflow:
+                expected = "SavedModel directory (GRACE_RUNTIME=tensorflow; kokkos needs a .npz model file)"
+            else:
+                expected = "model file"
             checks.append(
                 {
                     "name": "Model file",
@@ -1472,11 +1589,20 @@ def run_diagnostics(
                 structure_path=structure,
                 default_dtype=default_dtype,
                 dpa_runtime=dpa_runtime,
+                dpa_inference=dpa_inference,
+                grace_runtime=grace_runtime,
+                hyff_engine=hyff_engine,
+                accelerator=accelerator,
+                nep_runtime=nep_runtime,
             )
             if probe.get("ok"):
                 details: list[str] = [f"task={probe.get('task', task)}"]
                 if probe.get("dpa_runtime"):
                     details.append(f"dpa_runtime={probe['dpa_runtime']}")
+                if probe.get("grace_runtime"):
+                    details.append(f"grace_runtime={probe['grace_runtime']}")
+                if probe.get("hyff_engine"):
+                    details.append(f"hyff_engine={probe['hyff_engine']}")
                 if probe.get("deepmd_version"):
                     details.append(f"deepmd-kit={probe['deepmd_version']}")
                 if probe.get("active_head") is not None:
@@ -1509,7 +1635,7 @@ def run_diagnostics(
                     )
             else:
                 error = (
-                    f"{probe.get('error_type', 'Error')}: " f"{probe.get('error', '')}"
+                    f"{probe.get('error_type', 'Error')}: {probe.get('error', '')}"
                 ).strip()
                 if probe.get("detail"):
                     error += f"\n{probe['detail']}"

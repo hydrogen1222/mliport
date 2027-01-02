@@ -291,8 +291,8 @@ Examples:
             "--inference-mode",
             type=str,
             default=None,
-            choices=["default", "turbo"],
-            help="UMA inference mode (default: task-specific; turbo is rejected for other engines).",
+            choices=["default", "turbo", "fp64"],
+            help="UMA inference mode (default: task-specific; turbo/fp64 are rejected for other engines).",
         )
         p.add_argument(
             "--dpa-runtime",
@@ -305,6 +305,52 @@ Examples:
                 "deepmd-kit, default) or 'legacy' (.venv-dpa-legacy with "
                 "deepmd-kit 3.0.0b3 for DPA-2 checkpoints such as DPA-SSE). "
                 "mliport never falls back between them."
+            ),
+        )
+        p.add_argument(
+            "--dpa-inference",
+            dest="dpa_inference",
+            type=str,
+            default=None,
+            choices=["eager", "frozen"],
+            help=(
+                "DPA inference path: 'eager' loads the .pt checkpoint directly "
+                "(default) or 'frozen' uses a cached compiled .pt2 archive "
+                "(DPA4/DPA4C/DPA-4.5 only)."
+            ),
+        )
+        p.add_argument(
+            "--accelerator",
+            dest="accelerator",
+            type=str,
+            default=None,
+            choices=["none", "cueq"],
+            help=(
+                "Optional acceleration for MACE/SevenNet: 'none' (default) or "
+                "'cueq' (cuEquivariance; not installed by default)."
+            ),
+        )
+        p.add_argument(
+            "--hyff-engine",
+            dest="hyff_engine",
+            type=str,
+            default=None,
+            choices=["eager", "fast"],
+            help=(
+                "HyFF engine: 'eager' native PyTorch FP32 on CPU/GPU (default) "
+                "or 'fast' CUDA-only compiled engine with precision fp32."
+            ),
+        )
+        p.add_argument(
+            "--grace-runtime",
+            dest="grace_runtime",
+            type=str,
+            default=None,
+            choices=["tensorflow", "kokkos"],
+            help=(
+                "GRACE runtime: 'tensorflow' loads a SavedModel directory "
+                "(default) or 'kokkos' loads a .npz model through "
+                "grace-runtime without TensorFlow."
             ),
         )
         p.add_argument(
@@ -541,7 +587,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     sp_parser.add_argument(
         "--task",
@@ -600,7 +646,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     opt_parser.add_argument(
         "--task",
@@ -691,7 +737,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     md_parser.add_argument(
         "--task",
@@ -1260,7 +1306,7 @@ Examples:
         type=str,
         default=None,
         choices=list(model_type_choices()),
-        help="MLIP engine type; required unless a model alias/profile " "provides it.",
+        help="MLIP engine type; required unless a model alias/profile provides it.",
     )
     batch_parser.add_argument(
         "--task",
@@ -2044,6 +2090,46 @@ Examples:
         ),
     )
     doctor_parser.add_argument(
+        "--dpa-inference",
+        dest="dpa_inference",
+        type=str,
+        default=None,
+        choices=["eager", "frozen"],
+        help="DPA inference path for the model probe: eager (default) or frozen.",
+    )
+    doctor_parser.add_argument(
+        "--grace-runtime",
+        dest="grace_runtime",
+        type=str,
+        default=None,
+        choices=["tensorflow", "kokkos"],
+        help="GRACE runtime for the model probe: tensorflow (default) or kokkos.",
+    )
+    doctor_parser.add_argument(
+        "--hyff-engine",
+        dest="hyff_engine",
+        type=str,
+        default=None,
+        choices=["eager", "fast"],
+        help="HyFF engine for the model probe: eager (default) or fast.",
+    )
+    doctor_parser.add_argument(
+        "--nep-runtime",
+        dest="nep_runtime",
+        type=str,
+        default=None,
+        choices=["ase", "gpumd"],
+        help="NEP runtime for the model probe: ase (default for doctor) or gpumd.",
+    )
+    doctor_parser.add_argument(
+        "--accelerator",
+        dest="accelerator",
+        type=str,
+        default=None,
+        choices=["none", "cueq"],
+        help="Optional ACCELERATOR for the MACE/SevenNet model probe.",
+    )
+    doctor_parser.add_argument(
         "--dtype",
         dest="default_dtype",
         choices=["float32", "float64"],
@@ -2218,6 +2304,10 @@ def _build_cli_opts(args: argparse.Namespace, calc_type: str) -> dict:
         "default_dtype",
         "head",
         "dpa_runtime",
+        "dpa_inference",
+        "grace_runtime",
+        "hyff_engine",
+        "accelerator",
         "nep_runtime",
         "nep_gpumd_command",
         "d3",
@@ -3678,6 +3768,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         structure_path=args.structure,
         default_dtype=args.default_dtype,
         dpa_runtime=getattr(args, "dpa_runtime", None),
+        dpa_inference=getattr(args, "dpa_inference", None),
+        grace_runtime=getattr(args, "grace_runtime", None),
+        hyff_engine=getattr(args, "hyff_engine", None),
+        accelerator=getattr(args, "accelerator", None),
+        nep_runtime=getattr(args, "nep_runtime", None),
     )
     if getattr(args, "json", False):
         payload = {

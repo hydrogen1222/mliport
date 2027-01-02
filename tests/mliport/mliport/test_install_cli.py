@@ -12,14 +12,63 @@ from mliport.install.plan import InstallPlanError
 from mliport.install.venv_contract import VenvState, Verdict
 
 
+def _fake_probe_results():
+    from mliport.install.sources import ProbeResult
+
+    def row(channel, name, label, url, *, kind="index", rank=1, index_url=None):
+        return ProbeResult(
+            channel=channel,
+            name=name,
+            label=label,
+            url_template=url,
+            kind=kind,
+            listing_url=url,
+            index_url=index_url or url,
+            file_host=f"{name}.example",
+            speed_bps=10e6 / rank,
+            listing_seconds=0.1,
+            estimated_seconds=1.0 * rank,
+            note="",
+            usable=True,
+            rank=rank,
+        )
+
+    pypi = [
+        row(
+            "pypi",
+            "tuna",
+            "China: TUNA",
+            "https://mirrors.tuna.tsinghua.edu.cn/pypi/web/simple",
+        ),
+        row(
+            "pypi",
+            "ustc",
+            "China: USTC",
+            "https://mirrors.ustc.edu.cn/pypi/simple/",
+            rank=2,
+        ),
+    ]
+    torch = [
+        row(
+            "pytorch",
+            "aliyun",
+            "Aliyun PyTorch",
+            "https://mirrors.aliyun.com/pytorch-wheels/{cuda_tag}/",
+            kind="flat",
+        )
+    ]
+    return {"pypi": pypi, "pytorch": torch}
+
+
 def _absent_venv(venv, **_kwargs) -> VenvState:
     """Stub the existing-environment contract: nothing exists yet."""
     return VenvState(path=Path(venv), verdict=Verdict.ABSENT)
 
 
-def test_executor_uses_managed_source_environment(monkeypatch):
+def test_executor_uses_managed_source_environment(monkeypatch, tmp_path):
     from types import SimpleNamespace
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("UV_INDEX_URL", "https://wrong.example/simple")
     monkeypatch.setenv("UV_FIND_LINKS", "https://wrong.example/wheels")
     monkeypatch.setattr(cli, "detect_gpus", lambda: None)
@@ -78,9 +127,15 @@ def test_china_source_prompt_eof_fails_closed() -> None:
 
 
 def test_china_source_interactive_selection_reaches_plan(monkeypatch, capsys) -> None:
+    results = _fake_probe_results()
     monkeypatch.setattr(cli, "detect_gpus", lambda: None)
     monkeypatch.setattr(cli, "_can_prompt_for_source", lambda: True)
-    monkeypatch.setattr(cli, "_prompt_china_source", lambda: "china-ustc")
+    monkeypatch.setattr(cli.source_mod, "probe_sources", lambda *a, **k: results)
+    monkeypatch.setattr(
+        cli,
+        "_prompt_measured_sources",
+        lambda results: (results["pypi"][1], results["pytorch"][0]),
+    )
     monkeypatch.setattr(cli, "inspect_target_venv", _absent_venv)
 
     result = cli.main(
@@ -98,8 +153,7 @@ def test_china_source_interactive_selection_reaches_plan(monkeypatch, capsys) ->
 
     assert result == 0
     output = capsys.readouterr().out
-    assert "Selected source: China: USTC" in output
-    assert "Source   : china-ustc" in output
+    assert "Source   : china" in output
     assert "torch==2.11.0+cpu" in output
     assert "mirrors.aliyun.com/pytorch-wheels/cpu" in output
     assert "mirrors.ustc.edu.cn/pypi/simple" in output
@@ -110,8 +164,11 @@ def test_china_source_non_interactive_never_prompts(monkeypatch, capsys) -> None
     monkeypatch.setattr(cli, "_can_prompt_for_source", lambda: True)
     monkeypatch.setattr(
         cli,
-        "_prompt_china_source",
+        "_prompt_measured_sources",
         lambda: pytest.fail("non-interactive mode must not prompt"),
+    )
+    monkeypatch.setattr(
+        cli.source_mod, "probe_sources", lambda *a, **k: _fake_probe_results()
     )
     monkeypatch.setattr(cli, "inspect_target_venv", _absent_venv)
 
@@ -133,6 +190,7 @@ def test_china_source_non_interactive_never_prompts(monkeypatch, capsys) -> None
     output = capsys.readouterr().out
     assert "Source   : china" in output
     assert "tuna.tsinghua.edu.cn" in output
+    assert "Selected source:" in output
 
 
 def test_china_source_non_terminal_input_never_prompts(monkeypatch) -> None:
@@ -140,8 +198,11 @@ def test_china_source_non_terminal_input_never_prompts(monkeypatch) -> None:
     monkeypatch.setattr(cli, "_can_prompt_for_source", lambda: False)
     monkeypatch.setattr(
         cli,
-        "_prompt_china_source",
+        "_prompt_measured_sources",
         lambda: pytest.fail("non-terminal input must not prompt"),
+    )
+    monkeypatch.setattr(
+        cli.source_mod, "probe_sources", lambda *a, **k: _fake_probe_results()
     )
     monkeypatch.setattr(cli, "inspect_target_venv", _absent_venv)
 
@@ -166,9 +227,14 @@ def test_cancelled_interactive_source_returns_cli_error(monkeypatch, capsys) -> 
     monkeypatch.setattr(cli, "detect_gpus", lambda: None)
     monkeypatch.setattr(cli, "_can_prompt_for_source", lambda: True)
     monkeypatch.setattr(
+        cli.source_mod, "probe_sources", lambda *a, **k: _fake_probe_results()
+    )
+    monkeypatch.setattr(
         cli,
-        "_prompt_china_source",
-        lambda: (_ for _ in ()).throw(InstallPlanError("Source selection cancelled.")),
+        "_prompt_measured_sources",
+        lambda results: (_ for _ in ()).throw(
+            InstallPlanError("Source selection cancelled.")
+        ),
     )
 
     assert cli.main(["--source", "china", "--dry-run"]) == 2
@@ -377,7 +443,10 @@ def test_compatible_existing_environment_is_reused(monkeypatch, capsys) -> None:
     assert calls, "a reusable environment still gets its pinned packages resolved"
     venv_calls = [argv for argv, _env in calls if argv[:2] == ["uv", "venv"]]
     assert venv_calls and all("--allow-existing" in argv for argv in venv_calls)
-    assert "Reusing existing" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Reusing existing" in out
+    assert "Create .venv-nep" not in out
+    assert "Reuse existing .venv-nep" in out
 
 
 def test_clean_skips_the_contract_and_rebuilds(monkeypatch, capsys) -> None:
@@ -404,7 +473,7 @@ def test_clean_skips_the_contract_and_rebuilds(monkeypatch, capsys) -> None:
         )
         == 0
     )
-    argv_list = [argv for argv, _env in calls]
+    argv_list = [argv for argv, _env in calls if argv and argv[0] != "git"]
     assert argv_list[0][0] == sys.executable
     assert argv_list[0][1] == "-c"
     assert argv_list[0][-1] == ".venv-nep"

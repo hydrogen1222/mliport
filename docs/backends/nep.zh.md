@@ -23,7 +23,7 @@ mliport 不会推断 runtime、不会从设备反推 runtime，也不会在两�
 <!-- BEGIN GENERATED: environment -->
 | 环境 | Python | 运行时 |
 |---|---|---|
-| `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |
+| `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5`（NumPy/ASE 由安装器解析；gpumd 需用 CUDA Toolkit 12.9 编译） |
 
 ```bash
 ./scripts/install_mliport.sh --engines nep --device auto
@@ -44,33 +44,53 @@ Calorine 是编译扩展，因此 NEP 使用独立环境。上面的安装脚本
 
 ```bash
 uv venv .venv-nep --python 3.12
-uv pip install --python .venv-nep/bin/python -e './mliport[analysis-all]' calorine==4.1
+uv pip install --python .venv-nep/bin/python -e './mliport[analysis-all]' \
+  'calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5'
 ```
 
-原生路径还需要 `gpumd` 可执行文件。mliport 安装器**不**自动构建它（需要与本机 GPU 匹配
-的 CUDA toolkit 与 `-arch=sm_XX`）：
+PyPI 上最新的 Calorine 仍是 4.1，无法解析 `format_version 1` 模型文件；安装器因此固定到上方
+提交（版本字符串仍为 4.1，提交号会记录在溯源信息中）。
+
+原生路径还需要 `gpumd` 可执行文件，mliport 安装器**不**自动构建它。可使用仓库自带脚本构建
+（需要与本机 GPU 匹配的 CUDA toolkit 与 `-arch=sm_XX`）：
 
 ```bash
-git clone https://github.com/brucefan1983/GPUMD.git
-cd GPUMD/src
-source /path/to/cuda/env.sh          # 提供 nvcc 与 libcublas/libcusolver/libcufft
-make CUDA_ARCH="-arch=sm_70" -j16    # sm_70 = V100，按你的 GPU 选择
+./scripts/build_gpumd.sh                 # 克隆 GPUMD 并切到已验证提交
+./scripts/build_gpumd.sh --source DIR    # 原样使用已有 clone 构建
 ```
 
-mliport 在 V100（`sm_70`）上用 GPUMD 5.9.1 与 CUDA 12.9 验证过；其他 GPU 和工具包版本未经
-验证（各架构的 `-arch` 取值见安装器兼容性注册表）。然后用 `NEP_GPUMD_COMMAND` /
-`--gpumd-command` 指向该二进制，或把它放进 `PATH`。`mliport doctor` 在 `PATH` 或环境变量
-`MLIPORT_GPUMD_COMMAND` 里查找 `gpumd`（它不读取 `NEP_GPUMD_COMMAND`）。一次性检查两条路径：
+脚本在缺少 `nvcc`，或在 Maxwell/Pascal/Volta 上使用 CUDA 13+ 时停止（CUDA 13 已移除这些
+架构；V100 需要 CUDA 12.x 工具包）。它从 `nvidia-smi` 读取计算能力，执行 `make clean` 与
+`make gpumd CUDA_ARCH=-arch=sm_XX -j`，用 `ldd` 检查缺失库，并安装到 `<repo>/.gpumd/gpumd`，
+同时在 `<repo>/.gpumd/gpumd.json` 记录 commit、工具包版本、架构和 SHA-256。已验证提交为
+`f5fce15f90e79d36c1e9a23b308b4b0d8c17f597`（2027-01-01 的 GPUMD master；若失败则回退到
+V100 上验证过的 `aa63ffdd60dc57c03b5641a9b29eb329514452c9`）。传入 `--source DIR` 时不会改动
+该 clone 的 git 状态或未提交修改。
+
+运行与 `doctor` 共用同一查找顺序：`NEP_GPUMD_COMMAND` / `--gpumd-command`，然后
+`MLIPORT_GPUMD_COMMAND`，然后 `<repo>/.gpumd/gpumd`，最后 `PATH`。解析出的路径与来源会被记录。
+一次性检查两条路径：
 
 ```bash
 .venv-nep/bin/mliport doctor --engine nep --device cuda:0
 ```
 
 没有 `gpumd` 时，`--device cpu` 仍然通过（Calorine `CPUNEP` 不需要它），`--device cuda` 会失败，
-并在报错里点明缺少可执行文件。
+并在报错里列出查找顺序。
 
-`doctor --engine nep` 会报告 Calorine/ASE 版本、解析到的 `gpumd` 路径与 SHA-256，以及其
-版本横幅首行。它**不会**加载模型：真正跑 NEP 还需要你的 `nep.txt`。
+`doctor --engine nep` 会报告 Calorine/ASE 版本、解析到的 `gpumd` 路径/来源与 SHA-256，以及其
+版本横幅首行。在 CUDA 上，`doctor --engine nep --model nep.txt` 还会执行一次真实单点计算，使
+模型格式不匹配直接显示出来。
+
+## 模型文件格式
+
+GPUMD 有两种磁盘格式，且版本横幅无法区分：旧版 `nep4…` 文件（已发布的 GPUMD 5.9.1 读取）
+和首行以 `nep` 开头的 `format_version 1` 文件（2026-10-22 之后的 GPUMD master 读取）。
+mliport 两种都接受，根据文件头（而不是横幅）检测格式，且绝不自行转换或切换文件。当 GPUMD
+报告 `illegal potential model` 时（原生运行时或 Calorine `GPUNEP`，其错误文本包含 GPUMD 的
+stderr），mliport 会显示检测到的格式以及转换为另一种格式的确切命令，使用 GPUMD 的
+`potentials/nep/nep_model_converter.py`（不带参数将旧格式转为 `format_version 1`；加
+`--reverse` 将 version 1 导出为旧版 NEP4）。
 
 ## 配置
 

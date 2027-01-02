@@ -1,7 +1,7 @@
 # mliport
 
 mliport is a **workflow layer** for machine-learned interatomic potentials. It
-lets you run five MLIP backends — MACE, DPA, GRACE, UMA and NEP — through one
+lets you run seven MLIP backends — MACE, DPA, GRACE, UMA, SevenNet, HyFF and NEP — through one
 command line, one INCAR-style input file, one terminal UI and one Python API.
 Hand it a structure and a checkpoint, and it does the rest: single-point
 calculations, geometry relaxation, molecular dynamics (NVE, NVT and NPT), NEB
@@ -19,7 +19,7 @@ the checkpoint you choose and the validation you run on it.
 
 **One workflow, every backend.**
 The same `mliport sp`, `mliport opt`, `mliport md` and `mliport neb` commands
-work for all five backends. You switch models by changing `--model-type` and
+work for all seven backends. You switch models by changing `--model-type` and
 `--model`; nothing else in your workflow needs to change. This makes it
 straightforward to compare backends on the same structure, or to try a new
 model on a calculation you have already set up.
@@ -48,11 +48,11 @@ reliable result, rather than returning a number you should not trust.
 | Feature | Description |
 |---|---|
 | Unified workflow | Single point, relaxation (fixed/variable cell), NVE/NVT/NPT MD, NEB/CI-NEB, configuration search, batch, job queue |
-| Five backends | MACE, DPA (DeepPotential), GRACE, UMA (Meta), NEP (GPUMD) |
+| Seven backends | MACE, DPA (DeepPotential), GRACE, UMA (Meta), SevenNet, HyFF, NEP (GPUMD) |
 | VASP-style output | `OUTCAR`, `OSZICAR`, `CONTCAR`, `XDATCAR` — readable by any tool that parses VASP files |
 | INCAR-style input | Write an `INCAR.mliport` file with familiar VASP-like syntax; run it with `mliport run` |
 | Strict configuration | Unknown keys, cross-backend keys and type mismatches are errors, not warnings |
-| NPT molecular dynamics | Isotropic MTK NPT ensemble for ASE-based backends (MACE, DPA, GRACE, UMA) |
+| NPT molecular dynamics | Isotropic MTK NPT ensemble for ASE-based backends (MACE, DPA, GRACE, UMA, SevenNet, HyFF) |
 | DFT-D3 dispersion | Optional DFT-D3 correction on any backend |
 | Trajectory analysis | MSD, diffusivity, conductivity, RDF, VACF, spectra, density, GEMDAT, Arrhenius |
 | Python API | Six functions (`run_single_point`, `run_optimization`, `run_md`, `run_neb`, `run_confsearch`, `calculate_energy`) for scripting |

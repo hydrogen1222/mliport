@@ -34,6 +34,7 @@ __all__ = [
     "ProcessOutcome",
     "gpumd_identity",
     "resolve_gpumd_command",
+    "resolve_gpumd_executable",
     "run_gpumd",
 ]
 
@@ -133,6 +134,83 @@ def _resolve_executable(executable: str) -> Path:
     if not os.access(resolved, os.X_OK):
         raise PermissionError(f"GPUMD executable is not executable: {resolved}")
     return resolved
+
+
+def resolve_gpumd_executable(
+    configured: str | Path | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    repo_root: str | Path | None = None,
+) -> tuple[Path, str]:
+    """Resolve the gpumd executable in the single documented lookup order.
+
+    Order: explicit ``NEP_GPUMD_COMMAND`` / ``--gpumd-command``, then the
+    ``MLIPORT_GPUMD_COMMAND`` environment variable, then
+    ``<repo>/.gpumd/gpumd``, then ``PATH``. Returns ``(path, source)``.
+    """
+    environ = os.environ if env is None else env
+
+    def _checked(value: str | Path, source: str) -> tuple[Path, str]:
+        text = str(value).strip()
+        if not text:
+            raise ValueError(
+                f"{source} is empty. Set it to the gpumd executable path built "
+                "with scripts/build_gpumd.sh."
+            )
+        candidate = Path(text).expanduser()
+        if not candidate.is_absolute() and os.sep not in text:
+            located = shutil.which(text, path=environ.get("PATH"))
+            if located is None:
+                raise FileNotFoundError(
+                    f"GPUMD executable from {source} not found: {text!r}"
+                )
+            candidate = Path(located)
+        resolved = candidate.resolve()
+        if not resolved.exists():
+            raise FileNotFoundError(
+                f"GPUMD executable from {source} not found: {resolved}"
+            )
+        if not resolved.is_file():
+            raise FileNotFoundError(
+                f"GPUMD executable from {source} is not a regular file: {resolved}"
+            )
+        if not os.access(resolved, os.X_OK):
+            raise PermissionError(
+                f"GPUMD executable from {source} is not executable: {resolved}"
+            )
+        return resolved, source
+
+    if configured is not None and str(configured).strip():
+        return _checked(configured, "NEP_GPUMD_COMMAND")
+    env_value = str(environ.get("MLIPORT_GPUMD_COMMAND", "")).strip()
+    if env_value:
+        return _checked(env_value, "MLIPORT_GPUMD_COMMAND")
+    root: Path | None = None
+    if repo_root is not None:
+        root = Path(repo_root).expanduser().resolve()
+    else:
+        try:
+            from mliport.model_lookup import mliport_root  # noqa: PLC0415
+
+            root = mliport_root(env=environ)
+        except (ImportError, ValueError):
+            root = None
+        if root is None:
+            root = Path.cwd()
+    candidate = root / ".gpumd" / "gpumd"
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return candidate.resolve(), ".gpumd/gpumd"
+    located = shutil.which("gpumd", path=environ.get("PATH"))
+    if located is not None:
+        resolved = Path(located).resolve()
+        if resolved.is_file() and os.access(resolved, os.X_OK):
+            return resolved, "PATH"
+    raise ValueError(
+        "No gpumd_command / GPUMD executable found. Lookup order: "
+        "NEP_GPUMD_COMMAND / --gpumd-command, MLIPORT_GPUMD_COMMAND, "
+        "<repo>/.gpumd/gpumd, then PATH. Calorine GPUNEP and the native "
+        "runtime both need gpumd; build it with scripts/build_gpumd.sh."
+    )
 
 
 def resolve_gpumd_command(path: str | Path) -> list[str]:

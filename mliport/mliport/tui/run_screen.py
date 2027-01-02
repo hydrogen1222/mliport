@@ -193,6 +193,10 @@ class RunScreen(Screen):
             "default_dtype",
             "head",
             "dpa_runtime",
+            "dpa_inference",
+            "grace_runtime",
+            "hyff_engine",
+            "accelerator",
             "nep_runtime",
             "nep_gpumd_command",
             "d3",
@@ -202,7 +206,8 @@ class RunScreen(Screen):
             value = self.app.get_config(key)
             if value is not None:
                 options[key] = value
-        if model_type == "grace":
+        # The kokkos runtime refuses these TensorFlow options and has its own skin.
+        if model_type == "grace" and options.get("grace_runtime") != "kokkos":
             options["gpu_memory_growth"] = self.app.get_config(
                 "gpu_memory_growth", True
             )

@@ -5,8 +5,9 @@
 **English** | [简体中文](https://github.com/hydrogen1222/mliport/blob/main/README_CN.md)
 
 **mliport** is a unified workflow layer for machine-learned interatomic potentials (MLIPs).
-It lets you run five MLIP backends — **MACE**, **DPA**, **GRACE**, **UMA** and **NEP** —
-through one command line, one terminal UI, one INCAR-style input file and one Python API.
+It lets you run seven MLIP backends — **MACE**, **DPA**, **GRACE**, **UMA**, **SevenNet**,
+**HyFF** and **NEP** — through one command line, one terminal UI, one INCAR-style input
+file and one Python API.
 
 Give it a structure file and a model checkpoint, and it handles single-point energy
 calculations, geometry relaxation, molecular dynamics (NVE / NVT / NPT), NEB barrier
@@ -27,7 +28,7 @@ number was produced.
 
 | Problem | How mliport solves it |
 |---|---|
-| Each MLIP backend has its own Python API and CLI | One set of commands works for all five backends |
+| Each MLIP backend has its own Python API and CLI | One set of commands works for all seven backends |
 | Switching backends means rewriting scripts | Change `--model-type` and `--model`; everything else stays the same |
 | Hard to tell what configuration was actually used | Every run writes `resolved_config.json` recording every option and its source |
 | Misspelled options are silently ignored | Strict mode by default — unknown or cross-backend keys are errors |
@@ -38,12 +39,12 @@ number was produced.
 
 - **Unified workflows** — Single point, relaxation (fixed / variable cell), NVE / NVT / NPT
   molecular dynamics, NEB / CI-NEB, configuration search, batch sweeps, job queue
-- **Five backends** — MACE, DPA (DeePMD-kit), GRACE, UMA (Meta / FairChem), NEP (GPUMD / Calorine)
+- **Seven backends** — MACE, DPA (DeePMD-kit), GRACE, UMA (Meta / FairChem), SevenNet, HyFF, NEP (GPUMD / Calorine)
 - **VASP-style output** — `OUTCAR`, `OSZICAR`, `CONTCAR`, `XDATCAR`, readable by VESTA, OVITO,
   pymatgen and any VASP post-processing tool
 - **Trajectory analysis** — MSD, tracer diffusivity, ionic conductivity (kinisi), RDF, RMSD/RMSF,
   VACF, vibrational spectra, mobile-ion density, GEMDAT electrolyte analysis, Arrhenius fitting
-- **NPT dynamics** — Isotropic MTK NPT for ASE-based backends (MACE, DPA, GRACE, UMA)
+- **NPT dynamics** — Isotropic MTK NPT for ASE-based backends (MACE, DPA, GRACE, UMA, SevenNet, HyFF)
 - **DFT-D3 dispersion** — Optional DFT-D3 correction on any backend
 - **Python API** — Six functions for scripting: `run_single_point`, `run_optimization`, `run_md`,
   `run_neb`, `run_confsearch`, `calculate_energy`
@@ -56,7 +57,7 @@ number was produced.
 | Run my first calculation | [Quickstart](https://github.com/hydrogen1222/mliport/blob/main/docs/quickstart.md) |
 | Install one or more backends (GPU or CPU) | [Installation](https://github.com/hydrogen1222/mliport/blob/main/docs/installation.md) |
 | Check a model on a known system | [Test systems](https://github.com/hydrogen1222/mliport/blob/main/docs/test-systems.md) |
-| Understand the five backends and pick one | [Backends](https://github.com/hydrogen1222/mliport/blob/main/docs/backends/index.md), [Models](https://github.com/hydrogen1222/mliport/blob/main/docs/models.md) |
+| Understand the seven backends and pick one | [Backends](https://github.com/hydrogen1222/mliport/blob/main/docs/backends/index.md), [Models](https://github.com/hydrogen1222/mliport/blob/main/docs/models.md) |
 | Set options (CLI, INCAR-style, `settings.ini`) | [Configuration](https://github.com/hydrogen1222/mliport/blob/main/docs/configuration.md) |
 | Single point, relaxation, MD, NEB, confsearch, batch, queue | [Workflows](https://github.com/hydrogen1222/mliport/blob/main/docs/workflows/index.md) |
 | MSD, diffusion, conductivity, RDF, spectra, Arrhenius | [Analysis](https://github.com/hydrogen1222/mliport/blob/main/docs/analysis/index.md) |
@@ -185,6 +186,8 @@ mliport never falls back to another model.
 ./bin/mliport-dpa   sp LGPS.vasp --model DPA-3.1-3M.pt --model-type dpa --task bulk --head Omat24 --device cuda
 ./bin/mliport-grace sp LGPS.vasp --model GRACE-2L-OMAT-medium-base --model-type grace --task bulk --device cuda
 ./bin/mliport-uma   sp LGPS.vasp --model uma-s-1p2.pt --model-type uma --task omat --device cuda
+./bin/mliport-sevennet sp LGPS.vasp --model checkpoint_sevennet_omni.pth --model-type sevennet --head mpa --device cuda
+./bin/mliport-hyff  sp LGPS.vasp --model models/hyff/mat-flash.safetensors --model-type hyff --device cuda
 ./bin/mliport-nep   sp LGPS.vasp --model nep.txt --model-type nep --nep-runtime ase --device cpu
 ```
 
@@ -194,9 +197,11 @@ mliport never falls back to another model.
 | DPA | `dpa` | `bulk`, `--head Omat24` | Multitask checkpoint — must specify head |
 | GRACE | `grace` | `bulk` | TensorFlow runtime; CPU and GPU |
 | UMA | `uma` (alias: `fairchem`) | `omat` | `--task omol` for molecules; non-commercial research license |
+| SevenNet | `sevennet` | `bulk` | Shared `.venv`; `--head` selects the modal; float32 |
+| HyFF | `hyff` | `bulk` | Shared `.venv-mace`; `.safetensors` + sibling `.json`; neutral singlet |
 | NEP | `nep` + `--nep-runtime ase\|gpumd` | `bulk` (PBC only) | Runtime never inferred; `ase` = Calorine, `gpumd` = native |
 
-DPA and GRACE cannot change GPU after loading. Set `CUDA_VISIBLE_DEVICES` before import.
+DPA, GRACE and HyFF cannot change GPU after loading. Set `CUDA_VISIBLE_DEVICES` before import.
 See [Backends](https://github.com/hydrogen1222/mliport/blob/main/docs/backends/index.md) for details.
 
 ## Main workflows

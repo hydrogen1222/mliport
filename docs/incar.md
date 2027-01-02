@@ -31,22 +31,26 @@ total energies and are only comparable within one model identity.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | - | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 
@@ -103,22 +107,26 @@ control keys apply here as they do for optimization and MD.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | `default` | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |
@@ -176,22 +184,26 @@ control keys apply here as they do for optimization and MD.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | `default` | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |
@@ -261,22 +273,26 @@ thermostat named in the "Applies when" column; the NPT keys only apply to
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | `default` | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |
@@ -362,22 +378,26 @@ switches that would silently drop a mandatory record.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | `default` | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | `default` | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |
@@ -467,22 +487,26 @@ executes it through the same code path as `mliport confsearch run`.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | - | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |
@@ -595,22 +619,26 @@ batch subcommand.
 
 | Key | Type | Default | Allowed values | Meaning | Applies when | Aliases |
 |---|---|---|---|---|---|---|
-| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `nep` | MLIP engine. | - | - |
+| `MODEL_TYPE` | str | - | `uma`, `fairchem`, `mace`, `dpa`, `grace`, `sevennet`, `hyff`, `nep` | MLIP engine. | - | - |
 | `MODEL_PATH` | str | required (`REQUIRED`) | - | Model checkpoint file or directory. A value without any path separator is a file name: it is resolved next to the declaring file first, then in <MLIPORT_ROOT>/models (one level of subdirectories allowed). | - | - |
 | `TASK` | str | - | - | UMA task (omat/omol/...) or bulk/molecule for other engines. | - | - |
-| `INFERENCE_MODE` | str | - | `default`, `turbo` | UMA inference mode. Non-default modes are rejected for other engines. | - | - |
+| `INFERENCE_MODE` | str | - | `default`, `turbo`, `fp64` | UMA inference mode: default (single_point), turbo (md_multigpu) or fp64 (single_point_fp64). Non-default modes are rejected for other engines. | - | - |
 | `DEFAULT_DTYPE` | str | - | `float32`, `float64` | MACE model dtype (accuracy-first default: float64). | - | - |
-| `HEAD` | str | - | - | MACE or DeepMD model head/branch (multi-task models). | - | - |
+| `HEAD` | str | - | - | MACE, DeepMD or SevenNet head/branch/modal (multi-task models). | - | - |
 | `ACTIVATION_CHECKPOINTING` | bool | `-` | - | GPU memory saving (UMA, overrides inference_mode preset). | - | - |
 | `GPU_MEMORY_GROWTH` | bool | - | - | GRACE TensorFlow allocator grows on demand instead of claiming the whole visible GPU. | - | - |
 | `GPU_MEMORY_LIMIT_MB` | int | - | `1..` | Hard GRACE TensorFlow logical-device memory limit in MiB. | - | - |
 | `NEIGHBOR_CACHE` | bool | - | - | GRACE verlet-style neighbor-list cache (extended cutoff + exact re-filter). The complete periodic-image multiset matches a fresh search; pair ordering may differ. Default: True. | - | - |
 | `NEIGHBOR_SKIN` | float | - | `1e-12..` | GRACE neighbor-cache skin in Å: the cached neighbor list is rebuilt when any atom moves more than skin/2. Larger values rebuild less often but filter longer lists. | - | - |
+| `GRACE_RUNTIME` | str | - | `tensorflow`, `kokkos` | GRACE runtime: 'tensorflow' loads a SavedModel directory (default); 'kokkos' loads a .npz model through grace-runtime without importing TensorFlow. No automatic fallback. | - | - |
 | `D3` | bool | - | - | Add Grimme DFT-D3 dispersion (torch-dftd) on top of the model. Only for models trained on dispersion-free reference data. | - | - |
 | `D3_XC` | str | - | - | Reference functional of the model's training data, selecting the D3 parameters (default: pbe). | - | - |
 | `D3_DAMPING` | str | - | `zero`, `bj`, `zerom`, `bjm` | DFT-D3 damping function (default: bj, i.e. D3(BJ)). | - | - |
 | `D3_CUTOFF` | float | - | `1e-12..` | DFT-D3 pair cutoff in Angstrom (default: torch-dftd's 95 bohr, about 50.3 A). Smaller is faster but changes energies slightly. | - | - |
 | `DPA_RUNTIME` | str | - | `current`, `legacy` | DPA runtime environment: 'current' (pinned DPA-4-capable deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, for DPA-2 checkpoints such as DPA-SSE). No automatic fallback. | - | - |
+| `DPA_INFERENCE` | str | - | `eager`, `frozen` | DPA inference path: 'eager' loads the .pt checkpoint directly (default) or 'frozen' compiles a cached .pt2 archive once. Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback. | - | - |
+| `ACCELERATOR` | str | - | `none`, `cueq` | Optional acceleration for MACE and SevenNet: 'none' (default) or 'cueq' (cuEquivariance; not installed by default). | - | - |
+| `HYFF_ENGINE` | str | - | `eager`, `fast` | HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) or 'fast' CUDA-only compiled engine with precision fp32. No automatic fallback. | - | - |
 | `NEP_RUNTIME` | str | - | `ase`, `gpumd` | NEP execution runtime: 'ase' (Calorine CPUNEP/GPUNEP calculator) or 'gpumd' (native gpumd process). Required for MODEL_TYPE=nep; mliport never infers it or falls back between the two. | - | - |
 | `NEP_GPUMD_COMMAND` | str | - | - | Path to the gpumd executable for NEP_RUNTIME=gpumd (and for the GPUNEP ASE adapter). Launched as an argv list, never through a shell; its real path, version and SHA256 are recorded. | - | - |
 | `CHARGE` | int | - | `-100..100` | Total molecular charge stored in atoms.info. | - | - |

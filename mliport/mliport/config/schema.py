@@ -265,7 +265,16 @@ _SPECS: list[OptionSpec] = [
         str,
         frozenset({"calculator"}),
         aliases={"MODEL_TYPE", "model"},
-        choices=("uma", "fairchem", "mace", "dpa", "grace", "nep"),
+        choices=(
+            "uma",
+            "fairchem",
+            "mace",
+            "dpa",
+            "grace",
+            "sevennet",
+            "hyff",
+            "nep",
+        ),
         description="MLIP engine.",
     ),
     OptionSpec(
@@ -300,9 +309,11 @@ _SPECS: list[OptionSpec] = [
         str,
         frozenset({"calculator"}),
         aliases={"INFERENCE_MODE"},
-        choices=("default", "turbo"),
+        choices=("default", "turbo", "fp64"),
         description=(
-            "UMA inference mode. Non-default modes are rejected for other engines."
+            "UMA inference mode: default (single_point), turbo (md_multigpu) "
+            "or fp64 (single_point_fp64). Non-default modes are rejected for "
+            "other engines."
         ),
     ),
     # --- MACE calculator options (plan section 11.1 / 12) ---
@@ -317,9 +328,9 @@ _SPECS: list[OptionSpec] = [
     OptionSpec(
         "head",
         str,
-        frozenset({"calculator.mace", "calculator.dpa"}),
+        frozenset({"calculator.mace", "calculator.dpa", "calculator.sevennet"}),
         aliases={"HEAD"},
-        description="MACE or DeepMD model head/branch (multi-task models).",
+        description=("MACE, DeepMD or SevenNet head/branch/modal (multi-task models)."),
     ),
     OptionSpec(
         "torch_num_threads",
@@ -378,6 +389,18 @@ _SPECS: list[OptionSpec] = [
             "GRACE neighbor-cache skin in Å: the cached neighbor list is "
             "rebuilt when any atom moves more than skin/2. Larger values "
             "rebuild less often but filter longer lists."
+        ),
+    ),
+    OptionSpec(
+        "grace_runtime",
+        str,
+        frozenset({"calculator.grace"}),
+        aliases={"GRACE_RUNTIME"},
+        choices=("tensorflow", "kokkos"),
+        description=(
+            "GRACE runtime: 'tensorflow' loads a SavedModel directory "
+            "(default); 'kokkos' loads a .npz model through grace-runtime "
+            "without importing TensorFlow. No automatic fallback."
         ),
     ),
     # --- DFT-D3 dispersion correction (every backend) ---
@@ -439,6 +462,41 @@ _SPECS: list[OptionSpec] = [
             "DPA runtime environment: 'current' (pinned DPA-4-capable "
             "deepmd-kit) or 'legacy' (.venv-dpa-legacy, deepmd-kit 3.0.0b3, "
             "for DPA-2 checkpoints such as DPA-SSE). No automatic fallback."
+        ),
+    ),
+    OptionSpec(
+        "dpa_inference",
+        str,
+        frozenset({"calculator.dpa"}),
+        aliases={"DPA_INFERENCE"},
+        choices=("eager", "frozen"),
+        description=(
+            "DPA inference path: 'eager' loads the .pt checkpoint directly "
+            "(default) or 'frozen' compiles a cached .pt2 archive once. "
+            "Frozen supports DPA4, DPA4C and DPA-4.5 only; no fallback."
+        ),
+    ),
+    OptionSpec(
+        "accelerator",
+        str,
+        frozenset({"calculator.mace", "calculator.sevennet"}),
+        aliases={"ACCELERATOR"},
+        choices=("none", "cueq"),
+        description=(
+            "Optional acceleration for MACE and SevenNet: 'none' (default) or "
+            "'cueq' (cuEquivariance; not installed by default)."
+        ),
+    ),
+    OptionSpec(
+        "hyff_engine",
+        str,
+        frozenset({"calculator.hyff"}),
+        aliases={"HYFF_ENGINE"},
+        choices=("eager", "fast"),
+        description=(
+            "HyFF engine: 'eager' native PyTorch FP32 on CPU or GPU (default) "
+            "or 'fast' CUDA-only compiled engine with precision fp32. "
+            "No automatic fallback."
         ),
     ),
     OptionSpec(
@@ -734,8 +792,7 @@ _SPECS: list[OptionSpec] = [
         aliases={"NPT_PCHAIN"},
         minimum=1,
         description=(
-            "MTK NPT only: number of chain variables in the barostat; >= 1, "
-            "default 3"
+            "MTK NPT only: number of chain variables in the barostat; >= 1, default 3"
         ),
     ),
     OptionSpec(
@@ -1392,6 +1449,10 @@ _TEMPLATE_GROUPS: dict[str, tuple[str, ...]] = {
         "default_dtype",
         "activation_checkpointing",
         "dpa_runtime",
+        "dpa_inference",
+        "grace_runtime",
+        "hyff_engine",
+        "accelerator",
         "nep_runtime",
         "nep_gpumd_command",
         "charge",

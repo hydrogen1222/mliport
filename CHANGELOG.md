@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Seven model families.** SevenNet and HyFF are new. DPA gains DPA-4.5 and
+  `DPA_INFERENCE=frozen`, GRACE gains `GRACE_RUNTIME=kokkos`, UMA gains
+  `INFERENCE_MODE=fp64`, MACE and SevenNet gain `ACCELERATOR=cueq`. All of these
+  are opt-in; defaults are unchanged. SevenNet shares `.venv` with UMA and HyFF
+  shares `.venv-mace` with MACE.
+- **Upgraded runtimes.** deepmd-kit 3.2.1, mace-torch 0.3.17, fairchem-core
+  2.27.0. Energies agree with the previous versions within 6e-6 eV for the
+  50-atom reference cell. A `confsearch run` started with the old versions cannot
+  be resumed with the new ones.
+- **NEP follows current GPUMD.** Both NEP file formats are recognised,
+  `scripts/build_gpumd.sh` builds a tested commit into `.gpumd/`, and the binary
+  finds the CUDA libraries without `LD_LIBRARY_PATH`.
+- **`--source china` measures the mainland mirrors** and uses the fastest one. One
+  engine that fails no longer stops the others, and a git repository that cannot
+  be reached is reported before anything is installed.
 - **`convert-npz`.** Converts a delta-encoded LAMMPS `.npz` trajectory
   (`step`, `box`, `x0`, `delta`) to `.lammpstrj` for OVITO and VMD, with
   elements from a LAMMPS data file (`--data`).

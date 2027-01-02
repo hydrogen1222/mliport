@@ -43,7 +43,7 @@ class UMACalculator(BaseMLIPCalculator):
     # This version's UMATask enum does not expose OC22; individual checkpoints
     # are subsequently validated by FAIRChemCalculator against their datasets.
     VALID_DEVICES: ClassVar[set[str]] = {"cpu", "cuda", "gpu"}
-    VALID_INFERENCE_MODES: ClassVar[set[str]] = {"default", "turbo"}
+    VALID_INFERENCE_MODES: ClassVar[set[str]] = {"default", "turbo", "fp64"}
 
     #: mliport preset -> upstream fairchem-core preset.
     #:
@@ -60,8 +60,9 @@ class UMACalculator(BaseMLIPCalculator):
     #: Neither preset can select Nitro, and the settings object is checked for
     #: ``nitro`` before the predictor is built.
     INFERENCE_PRESETS: ClassVar[dict[str, str]] = {
-        "default": "batch",
-        "turbo": "multigpu",
+        "default": "single_point",
+        "turbo": "md_multigpu",
+        "fp64": "single_point_fp64",
     }
 
     # Known UMA tasks (used when fairchem-core is not importable, e.g. in
@@ -97,7 +98,7 @@ class UMACalculator(BaseMLIPCalculator):
             model_path: Path to model checkpoint (.pt file)
             task: Task type (omat, omol, oc20, odac, omc)
             device: Device for calculation (cpu or cuda)
-            inference_mode: Inference mode (default or turbo)
+            inference_mode: Inference mode (default, turbo or fp64)
             torch_num_threads: Number of threads for PyTorch inference
             activation_checkpointing: Enable activation checkpointing
 
@@ -113,6 +114,7 @@ class UMACalculator(BaseMLIPCalculator):
         # the numeric switches of its settings object.
         self._effective_preset: str | None = None
         self._effective_settings: object | None = None
+        self._effective_dtype: str | None = None
         self.torch_num_threads = torch_num_threads
         self.activation_checkpointing = activation_checkpointing
 
@@ -130,7 +132,7 @@ class UMACalculator(BaseMLIPCalculator):
 
     @property
     def inference_mode(self) -> str:
-        """Inference mode: 'default' or 'turbo' (UMA only)."""
+        """Inference mode: 'default', 'turbo' or 'fp64' (UMA only)."""
         return self._inference_mode
 
     def _validate(self) -> None:
@@ -302,7 +304,7 @@ class UMACalculator(BaseMLIPCalculator):
                     f"fairchem-core in this environment does not provide the "
                     f"inference preset {preset!r} that mliport's "
                     f"--inference-mode {self.inference_mode!r} maps to. "
-                    f"Upgrade to fairchem-core 2.25.0 (the pinned version) "
+                    f"Upgrade to fairchem-core 2.27.0 (the pinned version) "
                     f"instead of falling back to a preset that would change "
                     f"precision. Upstream said: {exc}"
                 ) from exc
@@ -313,6 +315,14 @@ class UMACalculator(BaseMLIPCalculator):
                     f"fairchem-core preset {preset!r} enables UMA Nitro. "
                     "mliport does not expose Nitro; pick a preset without it."
                 )
+            base_dtype = getattr(settings, "base_precision_dtype", None)
+            dtype_text = str(base_dtype).lower()
+            if "float64" in dtype_text or self.inference_mode == "fp64":
+                self._effective_dtype = "float64"
+            elif "float32" in dtype_text or base_dtype is None:
+                self._effective_dtype = "float32"
+            else:
+                self._effective_dtype = dtype_text
             if self.activation_checkpointing is not None:
                 settings.activation_checkpointing = self.activation_checkpointing
             if self.torch_num_threads is not None:
@@ -363,10 +373,31 @@ class UMACalculator(BaseMLIPCalculator):
             from fairchem.core import FAIRChemCalculator  # noqa: PLC0415
 
             predictor = self.load_predictor()
-            self._calculator = FAIRChemCalculator(
+            calculator = FAIRChemCalculator(
                 predict_unit=predictor,
                 task_name=self.task,
             )
+            original_calculate = calculator.calculate
+
+            def guarded(atoms=None, *args, **kwargs):
+                try:
+                    return original_calculate(atoms, *args, **kwargs)
+                except Exception as exc:  # noqa: BLE001 - translated below
+                    if type(exc).__name__ == "MergeMoleConsistencyError":
+                        raise RuntimeError(
+                            "UMA inference mode "
+                            f"{self.inference_mode!r} (preset "
+                            f"{self._effective_preset!r}) cannot serve a batch "
+                            "with different compositions, charges or spins "
+                            f"(MergeMoleConsistencyError: {exc}). Set "
+                            "INFERENCE_MODE = default "
+                            "(single_point), which handles each system "
+                            "separately."
+                        ) from exc
+                    raise
+
+            calculator.calculate = guarded
+            self._calculator = calculator
 
         return self._calculator
 
@@ -410,6 +441,11 @@ class UMACalculator(BaseMLIPCalculator):
             "device": self.device,
             "inference_mode": self.inference_mode,
             "inference_preset": self._effective_preset,
+            "dtype_effective": self._effective_dtype,
+            "base_precision_dtype": (
+                str(getattr(self._effective_settings, "base_precision_dtype", ""))
+                or None
+            ),
             "nitro_enabled": bool(getattr(self._effective_settings, "nitro", False)),
             "tf32_enabled": bool(getattr(self._effective_settings, "tf32", False)),
             "direct_forces": getattr(self._predictor, "direct_forces", None),

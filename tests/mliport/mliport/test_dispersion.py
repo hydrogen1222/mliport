@@ -254,7 +254,7 @@ def test_every_backend_accepts_the_d3_options():
     dispersion, so the option keys are not offered for NEP and the factory
     rejects the request instead of silently applying a correction.
     """
-    assert set(CALCULATOR_OPTION_KEYS) == {"uma", "mace", "dpa", "grace", "nep"}
+    assert {"uma", "mace", "dpa", "grace", "nep"} <= set(CALCULATOR_OPTION_KEYS)
     for backend, keys in CALCULATOR_OPTION_KEYS.items():
         if backend == "nep":
             assert not ({"d3", "d3_xc", "d3_damping"} & keys)
@@ -506,3 +506,16 @@ def test_cutoff_option_flows_through_incar_cli_resolver_and_queue():
         options={"d3": True, "d3_cutoff": 20.0},
     )
     assert float(cmd[cmd.index("--d3-cutoff") + 1]) == 20.0
+
+
+@pytest.mark.parametrize("head", ["OMol25", "odac23", "OMOL25"])
+def test_dpa_dispersion_containing_heads_refuse_d3(head):
+    from mliport.calculators.dispersion import normalize_d3_options
+
+    with pytest.raises(ValueError, match="already contains dispersion"):
+        normalize_d3_options("dpa", "bulk", d3=True, head=head)
+    # A dispersion-free head is still allowed with explicit xc.
+    assert normalize_d3_options("dpa", "bulk", d3=True, head="Omat24") == {
+        "xc": "pbe",
+        "damping": "bj",
+    }

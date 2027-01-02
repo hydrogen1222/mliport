@@ -9,7 +9,7 @@
 **Python 3.10 到 3.13**，运行于 **Linux** 或 **WSL2**。不支持 macOS。GPU 加速需要
 NVIDIA 显卡和可用的 CUDA 驱动。
 
-### 需要安装全部五个后端吗？
+### 需要安装全部七个后端吗？
 
 不需要。只安装你要用的后端即可。每个后端有自己独立的 Python 虚拟环境，互不干扰。
 安装脚本根据 `--engines` 参数为每个后端创建一个环境：
@@ -61,13 +61,14 @@ git pull
 | 场景 | 推荐后端 |
 |---|---|
 | 通用体相材料 | MACE (OMAT-0) 或 UMA |
-| 分子和分子体系 | UMA (`--task omol`) 或 MACE (`--task omol`) |
+| 分子和分子体系 | UMA（`--task omol`）；MACE 只接受 `--task bulk`/`molecule`（MACE-OMOL 模型会被拒绝） |
 | 针对特定体系自训练的势函数 | NEP（训练自己的 `nep.txt`） |
 | 需要 TensorFlow 生态 | GRACE |
 | DeePMD 生态 / 多任务模型 | DPA |
 
-五个后端都支持所有工作流类型（单点、优化、MD、NEB、构型搜索）。主要差异在于可用的模型、
-许可条款和生态兼容性。
+所有 ASE 运行时都支持单点、优化、MD、NEB 与构型搜索（受各模型 task/形式与选项约束）。
+原生 GPUMD NEP 运行时只支持单点、优化和 MD；NEB、batch 与构型搜索需要
+`NEP_RUNTIME=ase`。详细对比与许可条款见[后端](backends/index.md)。
 
 详见[后端](backends/index.md)页面。
 

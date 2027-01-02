@@ -43,6 +43,8 @@ BACKEND_DISTRIBUTIONS = {
     "mace": "mace-torch",
     "dpa": "deepmd-kit",
     "grace": "tensorpotential",
+    "sevennet": "sevenn",
+    "hyff": "hyff",
 }
 
 #: Built-in fixture: a rattled four-atom fcc Cu cell (2-32 atoms, no constraints).
@@ -89,10 +91,39 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dtype", choices=["float32", "float64"], default="float64")
     parser.add_argument("--head")
     parser.add_argument(
+        "--hyff-engine",
+        dest="hyff_engine",
+        choices=["eager", "fast"],
+        help="HYFF_ENGINE: eager (default) or fast",
+    )
+    parser.add_argument(
+        "--accelerator",
+        choices=["none", "cueq"],
+        help="ACCELERATOR for MACE/SevenNet: none (default) or cueq",
+    )
+    parser.add_argument(
         "--dpa-runtime",
         dest="dpa_runtime",
         choices=["current", "legacy"],
         help="DPA environment: 'current' (default) or 'legacy' (.venv-dpa-legacy)",
+    )
+    parser.add_argument(
+        "--uma-inference",
+        dest="uma_inference",
+        choices=["default", "turbo", "fp64"],
+        help="UMA preset: 'default', 'turbo', or 'fp64'",
+    )
+    parser.add_argument(
+        "--dpa-inference",
+        dest="dpa_inference",
+        choices=["eager", "frozen"],
+        help="DPA inference path: 'eager' (default) or 'frozen'",
+    )
+    parser.add_argument(
+        "--grace-runtime",
+        dest="grace_runtime",
+        choices=["tensorflow", "kokkos"],
+        help="GRACE runtime: 'tensorflow' (default) or 'kokkos'",
     )
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument(
@@ -168,6 +199,9 @@ def device_identity(requested: str, info: dict) -> dict:
         "inference_mode": info.get("inference_mode"),
         "dpa_runtime": info.get("dpa_runtime"),
         "deepmd_version": info.get("deepmd_version"),
+        "grace_runtime": info.get("grace_runtime"),
+        "hyff_engine": info.get("hyff_engine"),
+        "accelerator": info.get("accelerator"),
     }
     if requested == "cpu":
         if actual_type != "cpu":
@@ -187,8 +221,7 @@ def device_identity(requested: str, info: dict) -> dict:
     actual_index = info.get("actual_device_logical_index")
     if actual_index is not None and int(actual_index) != expected_index:
         raise RuntimeError(
-            f"Requested {requested} but the model tensors are on "
-            f"cuda:{actual_index}"
+            f"Requested {requested} but the model tensors are on cuda:{actual_index}"
         )
     return report
 
@@ -283,19 +316,62 @@ def main(argv: list[str] | None = None) -> None:
         "workloads": {},
     }
     kwargs = {
-        "uma": {"inference_mode": "default"},
-        "mace": {"default_dtype": args.dtype, "head": args.head},
+        "uma": {
+            "inference_mode": (
+                args.uma_inference
+                if getattr(args, "uma_inference", None)
+                else "default"
+            )
+        },
+        "mace": {
+            "default_dtype": args.dtype,
+            "head": args.head,
+            **(
+                {"accelerator": args.accelerator}
+                if getattr(args, "accelerator", None)
+                else {}
+            ),
+        },
         "dpa": {
             "head": args.head,
             **({"dpa_runtime": args.dpa_runtime} if args.dpa_runtime else {}),
+            **({"dpa_inference": args.dpa_inference} if args.dpa_inference else {}),
         },
-        "grace": {
-            "neighbor_cache": not args.no_cache,
-            # A GPU memory cap is refused on a CPU device by the GRACE adapter.
-            "gpu_memory_limit_mb": 6144 if device_type(args.device) == "cuda" else None,
+        "hyff": {
+            **(
+                {"hyff_engine": args.hyff_engine}
+                if getattr(args, "hyff_engine", None)
+                else {}
+            ),
         },
+        "sevennet": {
+            "head": args.head,
+            **(
+                {"accelerator": args.accelerator}
+                if getattr(args, "accelerator", None)
+                else {}
+            ),
+        },
+        "grace": (
+            {"grace_runtime": "kokkos"}
+            if args.grace_runtime == "kokkos"
+            else {
+                "neighbor_cache": not args.no_cache,
+                # A GPU memory cap is refused on a CPU device by the GRACE adapter.
+                "gpu_memory_limit_mb": (
+                    6144 if device_type(args.device) == "cuda" else None
+                ),
+                **({"grace_runtime": args.grace_runtime} if args.grace_runtime else {}),
+            }
+        ),
     }[args.backend]
-    framework = "tensorflow" if args.backend == "grace" else "torch"
+    framework = (
+        "grace-runtime"
+        if args.backend == "grace" and args.grace_runtime == "kokkos"
+        else "tensorflow"
+        if args.backend == "grace"
+        else "torch"
+    )
     try:
         commit = subprocess.run(
             ["git", "rev-parse", "HEAD"],
@@ -344,7 +420,7 @@ def main(argv: list[str] | None = None) -> None:
             "device": args.device,
             **kwargs,
         }
-        if args.backend == "grace":
+        if args.backend == "grace" and args.grace_runtime != "kokkos":
             layer["neighbor_cache"] = not args.no_cache
         resolved = resolve_config(calc_type="neb", cli=layer)
         report["model_identity"] = model_identity(build_model_record(wrapper, resolved))

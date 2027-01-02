@@ -1,7 +1,7 @@
 """MACE checkpoints that cannot serve as a potential-energy model fail closed.
 
 Spec #61 (model-support §6.3). The decision is made from the loaded model
-object: class name and the attributes mace-torch 0.3.16 sets, never the file
+object: class name and the attributes mace-torch 0.3.17 sets, never the file
 name. These tests use stub models, so no mace-torch, weights or GPU are needed.
 """
 
@@ -211,3 +211,19 @@ def test_uninspectable_calculator_fails_closed(tmp_path, monkeypatch, models):
     with pytest.raises(ValueError, match="does not expose a non-empty 'models' list"):
         wrapper.get_calculator()
     assert wrapper._calculator is None
+
+
+@pytest.mark.parametrize(
+    "class_name",
+    [
+        "MagneticMACE",
+        "MagneticScaleShiftMACE",
+        "MagneticSCFMACE",
+        "TimeReversalSymmetrizedMACE",
+    ],
+)
+def test_magnetic_mace_models_are_rejected(class_name):
+    reason = unsupported_mace_model_reason(_stub(class_name))
+    assert reason is not None
+    assert "magnetic" in reason.lower()
+    assert class_name in reason

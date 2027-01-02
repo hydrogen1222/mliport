@@ -49,7 +49,8 @@ def test_environment_matrix_is_backend_specific():
     assert rows["mace"]["environment"] == ".venv-mace"
     assert rows["dpa"]["environment"] == ".venv-dpa"
     assert rows["grace"]["environment"] == ".venv-grace"
-    for engine in ("mace", "dpa", "grace"):
+    assert rows["mace"]["python"] == "3.11, 3.12, 3.13"
+    for engine in ("dpa", "grace"):
         assert rows[engine]["python"] == "3.10, 3.11, 3.12, 3.13", engine
 
 
@@ -85,7 +86,8 @@ def test_nep_runtime_stack_separates_numpy_from_cuda_toolkit():
 
     for lang in ("en", "zh"):
         text = runtime_stack_text("nep", lang)
-        assert "calorine==4.1" in text
+        assert "calorine" in text
+        assert "aac49837b1fc82a9c26f6b39bcc048bafb23efe5" in text
         assert "12.9" in text and "CUDA Toolkit" in text
         # the old wording read as "calorine 4.1 needs numpy 12.9"
         assert "calorine==4.1` (12.9)" not in text
@@ -105,7 +107,8 @@ def test_installation_docs_never_pair_calorine_with_the_cuda_version(name):
 @pytest.mark.parametrize("name", ["nep.md", "nep.zh.md"])
 def test_nep_backend_page_installs_mliport_and_names_the_doctor_variable(name):
     text = (REPO / "docs" / "backends" / name).read_text(encoding="utf-8")
-    assert "-e './mliport[analysis-all]' calorine==4.1" in text
+    assert "-e './mliport[analysis-all]'" in text
+    assert "calorine" in text
     assert "MLIPORT_GPUMD_COMMAND" in text
 
 
@@ -138,10 +141,20 @@ def test_build_plan_fails_closed_for_backend_incompatible_python():
             clean=False,
             verify=False,
         )
+    with pytest.raises(InstallPlanError, match="requires-python"):
+        generate_plan(
+            gpus=None,
+            engines=["mace"],
+            source="auto",
+            python_version="3.10",
+            device="cpu",
+            clean=False,
+            verify=False,
+        )
     # backends that do support 3.10 still plan normally
     plan = generate_plan(
         gpus=None,
-        engines=["mace", "dpa", "grace"],
+        engines=["dpa", "grace"],
         source="auto",
         python_version="3.10",
         device="cpu",
@@ -179,7 +192,7 @@ def test_posix_launcher_only_selects_the_runtime(tmp_path):
     stub = tmp_path / backend.venv_name / "bin" / "mliport"
     stub.parent.mkdir(parents=True, exist_ok=True)
     stub.write_text(
-        "#!/bin/sh\n" 'echo "CUDA=$CUDA_VISIBLE_DEVICES"\n' 'echo "ARGS=$*"\n',
+        '#!/bin/sh\necho "CUDA=$CUDA_VISIBLE_DEVICES"\necho "ARGS=$*"\n',
         encoding="utf-8",
     )
     stub.chmod(0o755)

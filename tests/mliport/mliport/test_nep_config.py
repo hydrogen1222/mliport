@@ -65,7 +65,7 @@ def test_nep_is_a_first_class_backend():
     assert "nep" in model_type_choices()
     # ``fairchem`` stays the single alias and appears exactly once.
     assert model_type_choices().count("fairchem") == 1
-    assert set(CALCULATOR_OPTION_KEYS) == {"uma", "mace", "dpa", "grace", "nep"}
+    assert {"uma", "mace", "dpa", "grace", "nep"} <= set(CALCULATOR_OPTION_KEYS)
     assert CALCULATOR_OPTION_KEYS["nep"] == {"nep_runtime", "nep_gpumd_command"}
 
 

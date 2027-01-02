@@ -43,9 +43,15 @@ MODEL_IDENTITY_KEYS = (
     "framework_versions",
     "task",
     "head_effective",
+    "charge_spin",
     "dtype_effective",
     "inference_mode",
     "compile_enabled",
+    "dpa_inference",
+    "grace_runtime",
+    "hyff_engine",
+    "hyff_json_sha256",
+    "accelerator",
     "direct_forces",
 )
 #: Dispersion sub-keys that are part of the identity (``dispersion.device`` is not).
@@ -250,10 +256,10 @@ __all__ = [
     "CHECKPOINT_SCHEMA",
     "DISPERSION_IDENTITY_KEYS",
     "MODEL_IDENTITY_KEYS",
-    "model_identity",
     "RESUME_FINGERPRINT_SCHEMA",
     "CheckpointData",
     "ConfsearchCheckpointStore",
     "build_resume_fingerprint",
     "compare_fingerprints",
+    "model_identity",
 ]

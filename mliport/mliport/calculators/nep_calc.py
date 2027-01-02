@@ -278,19 +278,19 @@ class NEPCalculatorWrapper(BaseMLIPCalculator):
 
         self._device, self._device_logical_index = _normalize_device(device)
         self._default_dtype = _CPU_DTYPE if self._device == "cpu" else _GPU_DTYPE
+        from mliport.gpumd.process import resolve_gpumd_executable  # noqa: PLC0415
+
         self._gpumd_command: Path | None = None
+        self._gpumd_command_source: str | None = None
         if gpumd_command is not None:
             # Validated even on cpu: silently ignoring a bad GPUMD path would
             # hide the typo until a user switches to a GPU device.
             self._gpumd_command = _validate_gpumd_command(gpumd_command)
+            self._gpumd_command_source = "NEP_GPUMD_COMMAND"
         if self._device != "cpu" and self._gpumd_command is None:
-            raise ValueError(
-                f"The NEP ASE runtime on {self._device!r} needs an explicit "
-                "GPUMD executable: pass gpumd_command=<path to gpumd>. "
-                "Calorine's GPUNEP evaluates by running a GPUMD subprocess per "
-                "ASE call, so it has no Python-side CUDA backend. Use "
-                "device='cpu' (CPUNEP) if you have no GPUMD binary."
-            )
+            resolved_path, resolved_source = resolve_gpumd_executable(None)
+            self._gpumd_command = resolved_path
+            self._gpumd_command_source = resolved_source
 
         self._calculator: Calculator | None = None
         # The header is parsed on first use (require_elements / info / first
@@ -370,6 +370,27 @@ class NEPCalculatorWrapper(BaseMLIPCalculator):
                     command=str(self._gpumd_command),
                     gpu_identifier_index=self._device_logical_index,
                 )
+                original_calculate = getattr(calculator, "calculate", None)
+                if callable(original_calculate):
+
+                    def guarded(atoms=None, *args, **kwargs):
+                        from mliport.nep_model_format import (  # noqa: PLC0415
+                            gpumd_illegal_model_message,
+                        )
+
+                        try:
+                            return original_calculate(atoms, *args, **kwargs)
+                        except BaseException as exc:
+                            mapped = gpumd_illegal_model_message(
+                                self.model_path, str(exc)
+                            )
+                            if mapped is not None:
+                                raise RuntimeError(
+                                    f"{mapped} Underlying error: {exc}"
+                                ) from exc
+                            raise
+
+                    calculator.calculate = guarded
             self._calculator = calculator
         return self._calculator
 
@@ -431,6 +452,7 @@ class NEPCalculatorWrapper(BaseMLIPCalculator):
             "gpumd_command": (
                 None if self._gpumd_command is None else str(self._gpumd_command)
             ),
+            "gpumd_command_source": self._gpumd_command_source,
             "implemented_properties": implemented_properties,
             "has_stress": (
                 None

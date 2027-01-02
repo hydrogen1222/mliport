@@ -199,9 +199,29 @@ class CalculationEngine:
             and str(self._effective_run_options().get("ensemble", "NVT")).upper()
             == "NPT"
             and canonical_model_type(self.config.model_type)
-            not in {"uma", "mace", "grace", "dpa"}
+            not in {"uma", "mace", "grace", "dpa", "sevennet", "hyff"}
         ):
-            raise ValueError("NPT supports UMA/MACE/GRACE/DPA ASE runtimes only")
+            raise ValueError(
+                "NPT supports UMA/MACE/GRACE/DPA/SevenNet/HyFF ASE runtimes only"
+            )
+        if canonical_model_type(self.config.model_type) == "hyff":
+            hyff_engine = str(
+                self._effective_calculator_options().get("hyff_engine", "eager")
+            ).lower()
+            if hyff_engine == "fast":
+                run_opts = self._effective_run_options()
+                if (
+                    self.config.calc_type == "md"
+                    and str(run_opts.get("ensemble", "NVT")).upper() == "NPT"
+                ) or (
+                    self.config.calc_type == "opt"
+                    and bool(run_opts.get("cell_opt", False))
+                ):
+                    raise ValueError(
+                        "HYFF_ENGINE=fast is refused for NPT and cell "
+                        "optimisation (upstream fast engine falls back "
+                        "silently after large cell changes); use eager."
+                    )
         # Validate option keys against the central schema (plan section 10).
         # In strict mode unknown / mistyped keys raise; otherwise they warn,
         # preserving the historical non-fatal behaviour.
@@ -285,19 +305,21 @@ class CalculationEngine:
                 "native gpumd are not PyTorch). Remove it instead of recording a "
                 "thread setting that does not execute."
             )
+        from mliport.gpumd.process import resolve_gpumd_executable  # noqa: PLC0415
+
         command = self._effective_calculator_options().get("nep_gpumd_command")
-        if runtime == "gpumd" and not command:
-            raise ValueError(
-                "NEP_RUNTIME=gpumd requires NEP_GPUMD_COMMAND (--gpumd-command) "
-                "pointing at the gpumd executable. mliport will not guess a "
-                "binary or fall back to the ASE runtime."
-            )
-        if runtime == "ase" and self.config.device != "cpu" and not command:
-            raise ValueError(
-                f"NEP_RUNTIME=ase on {self.config.device} uses Calorine GPUNEP, "
-                "which needs NEP_GPUMD_COMMAND (--gpumd-command) to launch its "
-                "per-evaluation gpumd subprocess."
-            )
+        self._resolved_gpumd_command: str | None = None
+        self._resolved_gpumd_source: str | None = None
+        if runtime == "gpumd" or (runtime == "ase" and self.config.device != "cpu"):
+            try:
+                resolved_path, resolved_source = resolve_gpumd_executable(command)
+            except (ValueError, FileNotFoundError, PermissionError) as exc:
+                raise ValueError(
+                    f"{exc} (NEP_GPUMD_COMMAND / --gpumd-command, "
+                    "MLIPORT_GPUMD_COMMAND, <repo>/.gpumd/gpumd, PATH)"
+                ) from exc
+            self._resolved_gpumd_command = str(resolved_path)
+            self._resolved_gpumd_source = resolved_source
 
     def _effective_calculator_options(self) -> dict:
         """Return calculator options, merging legacy ``options`` calc keys."""
@@ -660,7 +682,9 @@ class CalculationEngine:
         common = {
             "engine": identity,
             "output_dir": self.config.output_dir,
-            "gpumd_command": str(calc_opts["nep_gpumd_command"]),
+            "gpumd_command": self._resolved_gpumd_command
+            or calc_opts.get("nep_gpumd_command"),
+            "gpumd_source": self._resolved_gpumd_source,
             "nep_path": str(self.config.model_path),
             "task": self.config.task,
             "device": self.config.device,

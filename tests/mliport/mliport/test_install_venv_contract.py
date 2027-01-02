@@ -256,5 +256,7 @@ def test_messages_name_the_environment_and_the_way_out(tmp_path: Path) -> None:
 
 def test_every_backend_venv_name_maps_to_its_backend() -> None:
     for engine, backend in ALL_BACKENDS.items():
-        assert backend_for_venv(backend.venv_name) is backend, engine
-    assert backend_for_venv(".venv-not-a-backend") is None
+        owners = backend_for_venv(backend.venv_name)
+        assert backend in owners, engine
+        assert all(owner.venv_name == backend.venv_name for owner in owners)
+    assert backend_for_venv(".venv-not-a-backend") == ()

@@ -32,7 +32,7 @@ MACE（Multi-Atomic Cluster Expansion，多原子簇展开）在每个消息传�
 <!-- BEGIN GENERATED: environment -->
 | 环境 | Python | 运行时 |
 |---|---|---|
-| `.venv-mace` | 3.10, 3.11, 3.12, 3.13 | `mace-torch==0.3.16` (torch 2.8.0) |
+| `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
 
 ```bash
 ./scripts/install_mliport.sh --engines mace --device auto
@@ -55,6 +55,15 @@ MACE（Multi-Atomic Cluster Expansion，多原子簇展开）在每个消息传�
 <!-- END GENERATED -->
 
 `mace_omat` 两个 profile 用的都是上游发布的 `mace-omat-0-medium.model`，以 `validation/science/model_manifest.json` 里的 SHA-256 为准。下载链接见[模型](../models.md)。
+
+## 可选的 cuEquivariance 加速
+
+`ACCELERATOR = cueq`（`--accelerator cueq`）会向 MACE 传 `enable_cueq=True`。
+cuEquivariance 默认不安装；缺失时 mliport 会打印由环境的
+`mliport-constraints.txt` 固定的确切 `uv pip install` 命令
+（`cuequivariance==0.6.1`、`cuequivariance-torch==0.6.1`、
+`cuequivariance-ops-torch-cu12==0.6.1`；Python 3.13 没有 ops wheel）。在 CUDA 上
+ops 库必须能导入，否则运行会被拒绝，而不是静默回退到慢速通用路径。
 
 ## 运行
 

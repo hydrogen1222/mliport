@@ -28,7 +28,7 @@ the precision behind your back.
 <!-- BEGIN GENERATED: environment -->
 | Environment | Python | Runtime stack |
 |---|---|---|
-| `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
+| `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
 
 ```bash
 ./scripts/install_mliport.sh --engines nep --device auto
@@ -50,37 +50,63 @@ resolver run from the repository root (an environment without mliport has no
 
 ```bash
 uv venv .venv-nep --python 3.12
-uv pip install --python .venv-nep/bin/python -e './mliport[analysis-all]' calorine==4.1
+uv pip install --python .venv-nep/bin/python -e './mliport[analysis-all]' \
+  'calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5'
 ```
+
+PyPI's newest Calorine release is 4.1 and cannot parse `format_version 1`
+model files; the installer pins the upstream commit above (its version string
+is still 4.1, and the commit is recorded in provenance).
 
 The native runtime additionally needs the `gpumd` executable, which is *not*
-installed by the mliport installer (it needs a CUDA toolkit and a matching
-`-arch=sm_XX` for your GPU):
+installed by the mliport installer. Build it with the bundled script (it needs
+a CUDA toolkit and a matching `-arch=sm_XX` for your GPU):
 
 ```bash
-git clone https://github.com/brucefan1983/GPUMD.git
-cd GPUMD/src
-source /path/to/cuda/env.sh          # provides nvcc + libcublas/libcusolver/libcufft
-make CUDA_ARCH="-arch=sm_70" -j16    # sm_70 = V100; pick your own architecture
+./scripts/build_gpumd.sh                 # clones GPUMD at the tested commit
+./scripts/build_gpumd.sh --source DIR    # builds an existing checkout as-is
 ```
 
-mliport was verified with GPUMD 5.9.1 and CUDA 12.9 on a V100 (`sm_70`); other
-GPUs and toolkits are unverified (see the table of `-arch` values in the
-installer's compatibility registry). Then point mliport at the binary with
-`NEP_GPUMD_COMMAND` / `--gpumd-command`, or put it on `PATH`. `mliport doctor`
-looks for `gpumd` on `PATH` or in the `MLIPORT_GPUMD_COMMAND` environment
-variable (it does not read `NEP_GPUMD_COMMAND`). Verify both runtimes at once:
+The script stops if `nvcc` is missing or is CUDA 13+ on Maxwell/Pascal/Volta
+(CUDA 13 dropped those architectures; a V100 needs a CUDA 12.x toolkit), maps
+the compute capability from `nvidia-smi`, runs `make clean` then
+`make gpumd CUDA_ARCH=-arch=sm_XX -j`, checks `ldd` for missing libraries, and
+installs the binary to `<repo>/.gpumd/gpumd` with commit/toolkit/architecture/
+SHA-256 in `<repo>/.gpumd/gpumd.json`. The tested commit is
+`f5fce15f90e79d36c1e9a23b308b4b0d8c17f597` (2027-01-01 GPUMD master; if it
+fails the fallback tested on the V100 is `aa63ffdd60dc57c03b5641a9b29eb329514452c9`).
+Passing `--source DIR` never touches the checkout's git state or uncommitted
+changes.
+
+Runs and `doctor` use one lookup order: `NEP_GPUMD_COMMAND` /
+`--gpumd-command`, then `MLIPORT_GPUMD_COMMAND`, then
+`<repo>/.gpumd/gpumd`, then `PATH`. The resolved path and its source are
+recorded. Verify both runtimes at once:
 
 ```bash
 .venv-nep/bin/mliport doctor --engine nep --device cuda:0
 ```
 
 Without `gpumd`, `--device cpu` still passes (Calorine `CPUNEP` needs none) and
-`--device cuda` fails with a message that names the missing executable.
+`--device cuda` fails with a message naming the lookup order.
 
 `doctor --engine nep` reports the Calorine/ASE versions, the resolved `gpumd`
-path and SHA-256, and the first lines of its version banner. It does **not**
-load a model: a NEP run additionally needs your `nep.txt`.
+path/source and SHA-256, and the first lines of its version banner. On CUDA,
+`doctor --engine nep --model nep.txt` also runs one real single point so a
+model-format mismatch shows up there.
+
+## Model file formats
+
+GPUMD has two on-disk NEP formats and the banner does not distinguish them:
+legacy `nep4…` files (read by released GPUMD 5.9.1) and `format_version 1`
+files whose first line starts with `nep` (read by GPUMD master after
+2026-10-22). mliport accepts both, detects the format from the header (never
+from the banner), and never converts or switches files by itself. When GPUMD
+reports `illegal potential model` (native runtime or Calorine `GPUNEP`, whose
+error text carries GPUMD's stderr), mliport shows the detected format and the
+exact converter command for the other format, using GPUMD's
+`potentials/nep/nep_model_converter.py` (plain command converts legacy to
+`format_version 1`; add `--reverse` to export a version-1 file to legacy NEP4).
 
 ## Configuration
 
