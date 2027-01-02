@@ -38,6 +38,7 @@ from mliport.install.compatibility import (
     PROJECT_REQUIRES_PYTHON,
     SUPPORTED_PYTHON_VERSIONS,
     BackendSpec,
+    architecture_verification,
     effective_cuda_channel,
     get_backend_arch_profile,
     lookup_backend,
@@ -70,12 +71,23 @@ class InstallStep:
         description: One-line description for logging.
         argv: Argument vector executed with ``shell=False``.
         env: Extra environment variables to set for this step.
+        engine: Engine this step belongs to (used for failure isolation).
+        venv_name: Environment this step belongs to.
+        source_kind: ``"package"``, ``"torch"`` or ``""`` when the trailing
+            source arguments can be retargeted to another mirror.
+        source_args: The trailing source arguments currently in ``argv``.
+        cuda_tag: CUDA channel used for a ``"torch"`` step.
     """
 
     stage: str
     description: str
     argv: list[str]
     env: dict[str, str] = field(default_factory=dict)
+    engine: str = ""
+    venv_name: str = ""
+    source_kind: str = ""
+    source_args: list[str] = field(default_factory=list)
+    cuda_tag: str = ""
 
 
 @dataclass
@@ -89,6 +101,11 @@ class InstallPlan:
         python_version: Python version for the isolated venvs.
         steps: Ordered list of :class:`InstallStep`.
         warnings: Human-readable warnings to show before execution.
+        pypi_pins: Exact versions the plan pins on the PyPI channel.
+        torch_pins: Exact ``torch==...+tag`` pins on the PyTorch channel.
+        source_fallbacks: Ranked alternative SourceProfiles per channel
+            (``"pypi"``/``"pytorch"``) used for one network retry.
+        source_detail: Human-readable description of the chosen source.
     """
 
     gpu_arch: str
@@ -97,6 +114,10 @@ class InstallPlan:
     python_version: str
     steps: list[InstallStep] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    pypi_pins: list[str] = field(default_factory=list)
+    torch_pins: list[str] = field(default_factory=list)
+    source_fallbacks: dict[str, list[SourceProfile]] = field(default_factory=dict)
+    source_detail: dict[str, str] = field(default_factory=dict)
 
     @property
     def has_verify_steps(self) -> bool:
@@ -243,13 +264,17 @@ def _torch_steps(
         # CPU wheels also carry a PEP 440 local tag. Route them through the
         # selected source profile so china/custom/offline keep their promised
         # source semantics instead of silently contacting pytorch.org.
+        source_args = build_torch_source_args(profile, "cpu")
         torch_argv = _uv_pip(profile, python, f"torch=={torch_ver}+cpu")
-        torch_argv += build_torch_source_args(profile, "cpu")
+        torch_argv += source_args
         steps.append(
             InstallStep(
                 stage="pip",
                 description=f"Install torch {torch_ver}+cpu for {backend.label}",
                 argv=torch_argv,
+                source_kind="torch",
+                source_args=list(source_args),
+                cuda_tag="cpu",
             )
         )
     else:
@@ -268,6 +293,9 @@ def _torch_steps(
                     f"Install torch {torch_ver}+{cuda_tag} for {backend.label}"
                 ),
                 argv=torch_argv,
+                source_kind="torch",
+                source_args=list(source_args),
+                cuda_tag=cuda_tag,
             )
         )
 
@@ -308,7 +336,8 @@ def _torch_steps(
             # Forward the user's explicit toolkit location to both finders.
             for key in ("CUDA_TOOLKIT_ROOT_DIR", "CUDAToolkit_ROOT"):
                 pkg_argv.extend(["--config-setting", f"cmake.define.{key}={cuda_root}"])
-    pkg_argv += build_package_source_args(profile)
+    package_source_args = build_package_source_args(profile)
+    pkg_argv += package_source_args
     if profile.offline and backend.source_url:
         # Source snapshots have no PyPI release. Offline installs consume an
         # explicitly prepared wheelhouse, without retaining a remote Git URL.
@@ -319,6 +348,8 @@ def _torch_steps(
             description=f"Install {backend.label} (pinned backend + editable mliport)",
             argv=pkg_argv,
             env=dict(backend.build_env) if from_source else {},
+            source_kind="package",
+            source_args=list(package_source_args),
         )
     )
     return steps
@@ -355,12 +386,15 @@ def _grace_steps(
             backend.requirement,
             *extra_pkgs,
         )
-    pkg_argv += build_package_source_args(profile)
+    package_source_args = build_package_source_args(profile)
+    pkg_argv += package_source_args
     return [
         InstallStep(
             stage="pip",
             description=f"Install {backend.label} (TF {tf_ver})",
             argv=pkg_argv,
+            source_kind="package",
+            source_args=list(package_source_args),
         )
     ]
 
@@ -401,7 +435,8 @@ def _nep_steps(
         "./mliport[analysis-all]",
         *backend.install_packages(),
     )
-    argv += build_package_source_args(profile)
+    package_source_args = build_package_source_args(profile)
+    argv += package_source_args
     return [
         InstallStep(
             stage="pip",
@@ -410,15 +445,36 @@ def _nep_steps(
                 "(pinned calorine + editable mliport)"
             ),
             argv=argv,
+            source_kind="package",
+            source_args=list(package_source_args),
         )
     ]
+
+
+def _smoke_test_warning(
+    backend: BackendSpec, arch_name: str, engine: str, gpu: GpuInfo
+) -> str:
+    """Planner text from the same audit field that ``doctor`` reads."""
+    _classification, real_hardware = architecture_verification(
+        engine, gpu.cc_major, gpu.cc_minor
+    )
+    if real_hardware:
+        return (
+            f"{backend.label} on {arch_name}: verified on real mliport hardware "
+            "(V100 acceptance)"
+        )
+    return (
+        f"{backend.label} on {arch_name}: needs smoke test — "
+        "upstream constraints are satisfied but mliport has not yet verified "
+        "this combination on real hardware."
+    )
 
 
 def generate_plan(
     gpus: Sequence[GpuInfo] | None,
     engines: Sequence[str] = ("uma", "mace", "dpa", "grace", "nep"),
     *,
-    source: str = "auto",
+    source: str | SourceProfile = "auto",
     python_version: str = "3.12",
     device: str = "auto",
     clean: bool = False,
@@ -451,10 +507,13 @@ def generate_plan(
         raise InstallPlanError(
             f"Unknown device '{device}'. Choose from: auto, cuda, cpu"
         )
-    try:
-        src = resolve_source(source)
-    except ValueError as exc:
-        raise InstallPlanError(str(exc)) from exc
+    if isinstance(source, SourceProfile):
+        src = source
+    else:
+        try:
+            src = resolve_source(source)
+        except ValueError as exc:
+            raise InstallPlanError(str(exc)) from exc
     engine_list = normalize_engines(engines)
     for engine in engine_list:
         backend = lookup_backend(engine)
@@ -484,6 +543,7 @@ def generate_plan(
     arch_name: str
     cc_str = ""
     arch = None
+    oldest: GpuInfo | None = None
 
     if device == "cuda":
         if not gpus:
@@ -563,9 +623,7 @@ def generate_plan(
                     )
                 elif gpu_profile.status == "needs_smoke_test":
                     profile_warnings.append(
-                        f"{backend.label} on {gpu_arch.name}: needs smoke test — "
-                        "upstream constraints are satisfied but mliport has not "
-                        "yet verified this combination on real hardware."
+                        _smoke_test_warning(backend, gpu_arch.name, engine, gpu)
                     )
 
             if backend.framework != "torch":
@@ -634,10 +692,25 @@ def generate_plan(
             "Only locally cached wheels are consulted."
         )
 
+    pypi_pins: list[str] = []
+    torch_pins: list[str] = []
+
+    def _add_pin(pin: str) -> None:
+        if pin.startswith("torch=="):
+            if pin not in torch_pins:
+                torch_pins.append(pin)
+        elif (
+            not pin.startswith(("git+", "http://", "https://"))
+            and "==" in pin
+            and pin not in pypi_pins
+        ):
+            pypi_pins.append(pin)
+
     # ---- Build steps per engine ----
     for engine in engine_list:
         backend = lookup_backend(engine)
         assert backend is not None
+        engine_start = len(plan.steps)
         if clean:
             plan.steps.append(_clean_step(backend))
         plan.steps.append(_venv_step(backend, py_ver))
@@ -672,11 +745,8 @@ def generate_plan(
                     if warning not in plan.warnings:
                         plan.warnings.append(warning)
                 elif bp.status == "needs_smoke_test":
-                    warning = (
-                        f"{backend.label} on {arch_name}: needs smoke test — "
-                        "upstream constraints are satisfied but mliport has not "
-                        "yet verified this combination on real hardware."
-                    )
+                    assert oldest is not None
+                    warning = _smoke_test_warning(backend, arch_name, engine, oldest)
                     if warning not in plan.warnings:
                         plan.warnings.append(warning)
             plan.steps.extend(_grace_steps(backend, bp, src, cpu=is_cpu))
@@ -696,11 +766,8 @@ def generate_plan(
                     if warning not in plan.warnings:
                         plan.warnings.append(warning)
                 elif bp.status == "needs_smoke_test":
-                    warning = (
-                        f"{backend.label} on {arch_name}: needs smoke test — "
-                        "upstream constraints are satisfied but mliport has not "
-                        "yet verified this combination on real hardware."
-                    )
+                    assert oldest is not None
+                    warning = _smoke_test_warning(backend, arch_name, engine, oldest)
                     if warning not in plan.warnings:
                         plan.warnings.append(warning)
             else:
@@ -721,6 +788,15 @@ def generate_plan(
             pins.append(framework_pin)
         pins.extend([f"{backend.distribution}=={backend.version}", *bp.extra_packages])
         pins.extend(pkg for pkg in backend.install_packages()[1:] if "==" in pkg)
+        for pin in pins:
+            # A source-URL backend is not resolved from a PyPI index, even
+            # though its version is pinned in the constraints file.
+            if (
+                backend.source_url
+                and pin == f"{backend.distribution}=={backend.version}"
+            ):
+                continue
+            _add_pin(pin)
         constraint_path = f"{backend.venv_name}/mliport-constraints.txt"
         constraint_text = "\n".join(dict.fromkeys(pins)) + "\n"
         first_pip = next(
@@ -771,8 +847,47 @@ def generate_plan(
         )
         if verify:
             plan.steps.append(_verify_step(backend, "cpu" if is_cpu else device))
+        for step in plan.steps[engine_start:]:
+            step.engine = engine
+            step.venv_name = backend.venv_name
 
+    plan.pypi_pins = pypi_pins
+    plan.torch_pins = torch_pins
     return plan
+
+
+def retarget_step_source(step: InstallStep, profile: SourceProfile) -> None:
+    """Swap a step's trailing source arguments for another SourceProfile."""
+    if not step.source_kind:
+        return
+    if step.source_kind == "package":
+        new_args = build_package_source_args(profile)
+    elif step.source_kind == "torch":
+        new_args = build_torch_source_args(profile, step.cuda_tag or "cpu")
+    else:  # pragma: no cover - only known kinds are produced
+        return
+    old_args = list(step.source_args)
+    if old_args:
+        width = len(old_args)
+        position = next(
+            (
+                index
+                for index in range(len(step.argv) - width + 1)
+                if step.argv[index : index + width] == old_args
+            ),
+            None,
+        )
+        if position is None:
+            raise ValueError(
+                f"step {step.description!r} no longer carries its recorded "
+                "source arguments"
+            )
+        step.argv = (
+            step.argv[:position] + list(new_args) + step.argv[position + width :]
+        )
+    else:
+        step.argv = step.argv + list(new_args)
+    step.source_args = list(new_args)
 
 
 def plan_to_json(plan: InstallPlan) -> str:

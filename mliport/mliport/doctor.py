@@ -246,7 +246,7 @@ import json
 
 payload = {{"ok": False}}
 try:
-    importlib.import_module({spec['module']!r})
+    importlib.import_module({spec["module"]!r})
     payload["framework"] = {selected_framework!r}
     if payload["framework"] == "torch":
         import torch
@@ -609,47 +609,17 @@ def _gpu_architecture_evidence(
     source of the classification; if it is unavailable the registry state is
     used instead of guessing.
     """
-    from mliport.install.compatibility import classify_gpu  # noqa: PLC0415
+    from mliport.install.compatibility import (  # noqa: PLC0415
+        architecture_verification,
+        classify_gpu,
+    )
 
     arch = classify_gpu(major, minor)
     if arch is None:
         return None
-    classification: str | None = None
-    real_hardware = False
-    try:
-        from importlib.resources import files  # noqa: PLC0415
-
-        raw = (
-            files("mliport") / "data" / "compatibility" / "gpu_architecture_theory.json"
-        ).read_text(encoding="utf-8")
-        audit = json.loads(raw)
-        for entry in audit.get("entries", []):
-            if entry.get("backend") == engine and [major, minor] in entry.get(
-                "compute_capabilities", []
-            ):
-                classification = str(entry.get("support_classification"))
-                real_hardware = bool(entry.get("real_hardware_tested"))
-                break
-    except (OSError, ValueError, KeyError, TypeError):
-        classification = None
-    audit_engine = "dpa" if engine == "dpa-legacy" else engine
-    if classification is None and audit_engine in {
-        "mace",
-        "dpa",
-        "grace",
-        "uma",
-        "nep",
-    }:
-        from mliport.install.compatibility import (  # noqa: PLC0415
-            get_backend_arch_profile,
-        )
-
-        profile = get_backend_arch_profile(audit_engine, arch.name)
-        classification = (
-            "experimental"
-            if profile and not profile.upstream_supported
-            else "resolver_only"
-        )
+    # One shared field with the installer planner (§5.11): classification and
+    # real_hardware_tested come from the packaged audit JSON / registry.
+    classification, real_hardware = architecture_verification(engine, major, minor)
     labels = {
         "hardware_verified": "verified on real mliport hardware (V100 acceptance)",
         "binary_theory_verified": "binary-theory verified (exact wheel/native audit)",
@@ -1509,7 +1479,7 @@ def run_diagnostics(
                     )
             else:
                 error = (
-                    f"{probe.get('error_type', 'Error')}: " f"{probe.get('error', '')}"
+                    f"{probe.get('error_type', 'Error')}: {probe.get('error', '')}"
                 ).strip()
                 if probe.get("detail"):
                     error += f"\n{probe['detail']}"

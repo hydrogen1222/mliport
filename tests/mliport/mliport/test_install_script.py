@@ -215,7 +215,8 @@ def test_online_explicit_planner_override_skips_target_lookup(tmp_path: Path) ->
     # The full plan validated (engine x target-python matrix accepted) and the
     # run reached the venv step, where the stub uv aborts with exit 42.
     assert marker.exists(), result.stdout + result.stderr
-    assert "Create .venv-mace" in result.stdout + result.stderr
+    output = result.stdout + result.stderr
+    assert "Create .venv-mace" in output or "Reuse existing .venv-mace" in output
     assert "Planner runtime:" not in result.stdout + result.stderr
 
 

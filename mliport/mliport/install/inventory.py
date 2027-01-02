@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import sys
 from importlib.metadata import distributions
@@ -32,6 +33,9 @@ def snapshot() -> dict:
         "installed_record_sha256": dict(sorted(records.items())),
         "wheel_hashes": {},
         "wheel_hash_status": "not_available_from_installed_metadata",
+        # Which package source served this environment (§5.11). Empty when
+        # the environment was not installed by the managed installer.
+        "source": os.environ.get("MLIPORT_INSTALL_SOURCE", ""),
     }
 
 

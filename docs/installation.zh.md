@@ -90,6 +90,9 @@ uv run --no-project --with packaging --python 3.12 -- python -m mliport.install 
 | `--skip-doctor` | 跳过最后的验证步骤 |
 | `--python 3.12` | 强制使用特定 Python 版本（必须满足所有指定的后端） |
 | `--source offline` | 使用预先准备的 wheel 缓存 |
+| `--source china` | 测量大陆 PyPI 与 PyTorch 镜像并选择最快者（终端回车接受；`--non-interactive` 直接取最快） |
+| `--benchmark-sources` | 打印镜像测速表后退出，不安装 |
+| `--github-mirror PREFIX` | 通过 `url.PREFIX.insteadOf` 仅为子进程重写 GitHub/GitLab 地址 |
 
 ## NEP：可选后端
 
@@ -263,3 +266,5 @@ Turing 之前的 GPU 依赖 CUDA 12.6 通道。PyTorch 从 2.15 起停止发布�
 **"无法安装所有后端——版本冲突。"** 这正是独立环境存在的原因。每个后端独立安装即可；它们不需要共存于同一环境。
 
 更多安装问题见[故障排除](troubleshooting.md)。
+
+`--source china` 会把大陆镜像作为数据探测：检查索引是否列出计划锁定的确切版本、查看最终文件主机、对每个镜像做一次范围下载测速，并按预计总时间排序；PyPI 与 PyTorch 独立选择。下载步骤遇到网络错误时会用下一名镜像重试一次且不改变任何版本锁定，使用的源会记录到环境清单。Git 依赖会先做 `git ls-remote` 检查；仓库不可达时跳过该引擎，并打印两种解决办法（GitHub 代理或 `--github-mirror`）。

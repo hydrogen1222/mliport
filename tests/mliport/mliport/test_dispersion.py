@@ -254,7 +254,7 @@ def test_every_backend_accepts_the_d3_options():
     dispersion, so the option keys are not offered for NEP and the factory
     rejects the request instead of silently applying a correction.
     """
-    assert set(CALCULATOR_OPTION_KEYS) == {"uma", "mace", "dpa", "grace", "nep"}
+    assert {"uma", "mace", "dpa", "grace", "nep"} <= set(CALCULATOR_OPTION_KEYS)
     for backend, keys in CALCULATOR_OPTION_KEYS.items():
         if backend == "nep":
             assert not ({"d3", "d3_xc", "d3_damping"} & keys)

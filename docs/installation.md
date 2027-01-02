@@ -98,6 +98,15 @@ The whole process is deterministic: the same command on the same machine produce
 same environments, because the framework versions are pinned in the compatibility
 registry (`mliport/mliport/install/compatibility.py`).
 
+`--source china` probes the mainland mirrors as data: it checks that each index lists
+the exact versions the plan pins, inspects the final file host, measures one range
+download per mirror, and ranks them by estimated total time. PyPI and PyTorch mirrors
+are selected independently. A failed download step is retried once with the next-ranked
+mirror without changing any pin, and the source used is recorded in the environment
+inventory. Git dependencies receive a `git ls-remote` check first; if a repository is
+unreachable that engine is skipped and the two ways out (a GitHub proxy or
+`--github-mirror`) are printed.
+
 ### Useful installer flags
 
 | Flag | What it does |
@@ -107,6 +116,9 @@ registry (`mliport/mliport/install/compatibility.py`).
 | `--skip-doctor` | Skip the verification step at the end |
 | `--python 3.12` | Force a specific Python version (must satisfy every named backend) |
 | `--source offline` | Use a prepared wheel cache instead of downloading |
+| `--source china` | Measure mainland PyPI and PyTorch mirrors, then use the fastest (Enter accepts in a terminal; `--non-interactive` takes the fastest) |
+| `--benchmark-sources` | Print the mirror probe table and exit without installing |
+| `--github-mirror PREFIX` | Rewrite GitHub/GitLab URLs for child git processes through `url.PREFIX.insteadOf` |
 
 ## NEP: an opt-in backend
 

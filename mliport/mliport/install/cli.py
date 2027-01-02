@@ -7,8 +7,9 @@
 Python-native mliport installer entry point.
 
 This is the thin-but-complete CLI behind ``scripts/install_mliport.sh``.  It is
-responsible for argument parsing, GPU detection, plan generation, dry-run
-rendering, and (optionally) execution — with ``shell=False`` throughout.
+responsible for argument parsing, GPU detection, source selection/benchmarking,
+plan generation, dry-run rendering, and (optionally) execution — with
+``shell=False`` throughout.
 
 The shell wrapper only ensures ``uv`` exists and selects a Python 3.10–3.13
 interpreter for this module (so it does not depend on the system ``python3``).
@@ -17,13 +18,17 @@ interpreter for this module (so it does not depend on the system ``python3``).
 from __future__ import annotations
 
 import argparse
+import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from mliport.install.compatibility import BackendSpec
+from mliport.install import sources as source_mod
+from mliport.install.compatibility import ALL_BACKENDS, BackendSpec
 from mliport.install.hardware import detect_gpus
 from mliport.install.launcher import launcher_path
 from mliport.install.plan import (
@@ -32,10 +37,14 @@ from mliport.install.plan import (
     generate_plan,
     normalize_engines,
     render_plan_shell,
+    retarget_step_source,
 )
 from mliport.install.sources import (
     CHINA_SOURCE_CHOICES,
     SOURCE_PROFILES,
+    ProbeResult,
+    SourceProfile,
+    format_probe_table,
     resolve_source,
     source_environment,
     source_environment_summary,
@@ -78,16 +87,30 @@ def _parser() -> argparse.ArgumentParser:
         default="auto",
         choices=list(SOURCE_PROFILES),
         help=(
-            "Package source profile. In a terminal, 'china' opens a numbered "
-            "mirror menu (default: auto -> official)."
+            "Package source profile. 'china' measures mainland mirrors and "
+            "selects the fastest (default: auto -> official)."
         ),
     )
     p.add_argument(
         "--non-interactive",
         action="store_true",
         help=(
-            "Never prompt for source selection; 'china' uses TUNA PyPI + "
-            "Aliyun PyTorch. Non-terminal input is always non-interactive."
+            "Never prompt for source selection; 'china' takes the fastest "
+            "measured mirror. Non-terminal input is always non-interactive."
+        ),
+    )
+    p.add_argument(
+        "--benchmark-sources",
+        action="store_true",
+        help="Measure the mainland mirrors for this plan, print the table and exit.",
+    )
+    p.add_argument(
+        "--github-mirror",
+        default=None,
+        metavar="PREFIX",
+        help=(
+            "Prefix for a GitHub/GitLab mirror, passed to git for child "
+            "processes only as url.<PREFIX>.insteadOf."
         ),
     )
     p.add_argument(
@@ -148,8 +171,8 @@ def _prompt_china_source(
 ) -> str:
     """Prompt for one of the numbered China mirror profiles.
 
-    An empty response selects the historical TUNA + Aliyun combination.
-    EOF and Ctrl-C abort instead of silently choosing a different source.
+    Kept for callers of the historical explicit profile menu. The measured
+    ``--source china`` selection uses :func:`_prompt_measured_sources`.
     """
     if input_fn is None:
         input_fn = input
@@ -187,9 +210,154 @@ def _prompt_china_source(
         print(f"[mliport] Invalid choice {answer!r}; enter 1-5.", file=sys.stderr)
 
 
+def _usable_rows(
+    results: dict[str, list[ProbeResult]], channel: str
+) -> list[ProbeResult]:
+    return [
+        row for row in results.get(channel, []) if row.usable and row.rank is not None
+    ]
+
+
+def _prompt_measured_sources(
+    results: dict[str, list[ProbeResult]],
+    input_fn: Callable[[str], str] | None = None,
+) -> tuple[ProbeResult | None, ProbeResult | None]:
+    """Print the probe table and let Enter accept the fastest per channel."""
+    if input_fn is None:
+        input_fn = input
+    pypi = _usable_rows(results, "pypi")
+    torch = _usable_rows(results, "pytorch")
+    print("[mliport] Source benchmark / 下载源测速:", file=sys.stderr)
+    print(format_probe_table(results), file=sys.stderr)
+    while True:
+        try:
+            print(
+                "[mliport] Press Enter to accept the fastest source for each "
+                "channel (or pypi=N, pytorch=M): ",
+                end="",
+                file=sys.stderr,
+                flush=True,
+            )
+            answer = input_fn("").strip()
+        except (EOFError, KeyboardInterrupt) as exc:
+            raise InstallPlanError("Source selection cancelled.") from exc
+        chosen = {
+            "pypi": pypi[0] if pypi else None,
+            "pytorch": torch[0] if torch else None,
+        }
+        if answer == "":
+            return chosen["pypi"], chosen["pytorch"]
+        ok = True
+        parts = [part.strip() for part in answer.split(",") if part.strip()]
+        for part in parts:
+            if "=" in part:
+                key, value = part.split("=", 1)
+                key = key.strip().lower()
+            else:
+                key, value = "", part.strip()
+            if key not in {"pypi", "pytorch", ""} or not value.isdigit():
+                ok = False
+                break
+            if key == "":
+                # A bare number is unambiguous only when one channel is active;
+                # otherwise it selects the rank on both channels.
+                if not pypi and not torch:
+                    ok = False
+                    break
+                targets = [c for c in ("pypi", "pytorch") if chosen[c] is not None]
+            else:
+                targets = [key]
+            for target in targets:
+                available = pypi if target == "pypi" else torch
+                index = int(value)
+                if not (1 <= index <= len(available)):
+                    ok = False
+                    break
+                chosen[target] = available[index - 1]
+            if not ok:
+                break
+        if not ok:
+            print(f"[mliport] Invalid choice {answer!r}.", file=sys.stderr)
+            continue
+        return chosen["pypi"], chosen["pytorch"]
+
+
+def _selected_source_and_fallbacks(
+    plan: InstallPlan,
+    *,
+    interactive: bool,
+    input_fn: Callable[[str], str] | None = None,
+    stream=None,
+) -> tuple[SourceProfile, dict[str, str], dict[str, list[SourceProfile]]]:
+    """Probe mirrors for a ``--source china`` plan and pick profiles."""
+    if stream is None:
+        stream = sys.stderr
+    results = source_mod.probe_sources(plan.pypi_pins, plan.torch_pins)
+    pypi_rows = _usable_rows(results, "pypi")
+    torch_rows = _usable_rows(results, "pytorch")
+    if plan.pypi_pins and not pypi_rows:
+        raise InstallPlanError(
+            "No usable PyPI mirror found for the pinned packages "
+            f"({', '.join(plan.pypi_pins)}). Re-run with --source official "
+            "or choose an explicit profile."
+        )
+    if plan.torch_pins and not torch_rows:
+        raise InstallPlanError(
+            "No usable PyTorch wheel mirror found for the pinned wheels "
+            f"({', '.join(plan.torch_pins)}). Re-run with --source official "
+            "or choose an explicit profile."
+        )
+    if interactive:
+        selected_pypi, selected_torch = _prompt_measured_sources(results)
+    else:
+        selected_pypi = pypi_rows[0] if pypi_rows else None
+        selected_torch = torch_rows[0] if torch_rows else None
+    details = []
+    if selected_pypi is not None:
+        details.append(f"PyPI {selected_pypi.label} ({selected_pypi.file_host})")
+    if selected_torch is not None:
+        details.append(f"PyTorch {selected_torch.label} ({selected_torch.file_host})")
+    if not interactive:
+        print(f"[mliport] Selected source: {', '.join(details)}")
+    profile = source_mod.profile_from_probe(selected_pypi, selected_torch)
+
+    def _ranked_others(rows: list[ProbeResult], selected: ProbeResult | None):
+        return [row for row in rows if row is not selected]
+
+    pypi_order = ([selected_pypi] if selected_pypi else []) + _ranked_others(
+        pypi_rows, selected_pypi
+    )
+    torch_order = ([selected_torch] if selected_torch else []) + _ranked_others(
+        torch_rows, selected_torch
+    )
+    pypi_profiles = [
+        source_mod.profile_from_probe(row, selected_torch) for row in pypi_order
+    ]
+    torch_profiles = [
+        source_mod.profile_from_probe(selected_pypi, row) for row in torch_order
+    ]
+    detail: dict[str, str] = {}
+    if selected_pypi is not None:
+        detail["pypi"] = (
+            f"{selected_pypi.label} ({selected_pypi.index_url}, "
+            f"file host {selected_pypi.file_host})"
+        )
+    if selected_torch is not None:
+        detail["pytorch"] = (
+            f"{selected_torch.label} ({selected_torch.url_template}, "
+            f"file host {selected_torch.file_host})"
+        )
+    fallbacks = {
+        "pypi": pypi_profiles,
+        "pytorch": torch_profiles,
+    }
+    return profile, detail, fallbacks
+
+
 def _venv_steps(plan: InstallPlan) -> list[tuple[str, BackendSpec]]:
     """``(venv path, backend)`` for every environment the plan creates."""
     targets: list[tuple[str, BackendSpec]] = []
+    seen: set[str] = set()
     for step in plan.steps:
         if step.stage != "venv":
             continue
@@ -198,6 +366,9 @@ def _venv_steps(plan: InstallPlan) -> list[tuple[str, BackendSpec]]:
             venv = step.argv[-1]
         except IndexError:  # pragma: no cover - the plan always carries a path
             continue
+        if venv in seen:
+            continue
+        seen.add(venv)
         backend = backend_for_venv(venv)
         if backend is not None:
             targets.append((venv, backend))
@@ -220,7 +391,372 @@ def _check_existing_venvs(plan: InstallPlan, python_version: str) -> int:
             refused = True
         elif state.reusable:
             print(f"[mliport] {reuse_message(state, backend=backend)}")
+            # A reused environment is announced as reused, not "Create ...".
+            for step in plan.steps:
+                if step.stage == "venv" and step.argv[-1] == venv:
+                    step.description = f"Reuse existing {venv} for {backend.label}"
     return 2 if refused else 0
+
+
+def _git_mirror_env(prefix: str | None) -> dict[str, str]:
+    if not prefix:
+        return {}
+    hosts = ("https://github.com/", "https://gitlab.com/")
+    env: dict[str, str] = {"GIT_CONFIG_COUNT": str(len(hosts))}
+    for index, host in enumerate(hosts):
+        env[f"GIT_CONFIG_KEY_{index}"] = f"url.{prefix}.insteadOf"
+        env[f"GIT_CONFIG_VALUE_{index}"] = host
+    return env
+
+
+def _git_requirement_url(arg: str) -> str | None:
+    match = re.search(r"git\+(https?://\S+)", arg)
+    if not match:
+        return None
+    url = match.group(1).split("#", 1)[0]
+    return re.sub(r"@[0-9a-f]{40}$", "", url)
+
+
+def _github_precheck(
+    plan: InstallPlan, env: dict[str, str], mirror_prefix: str | None
+) -> dict[str, str]:
+    """Run ``git ls-remote`` for every git+ dependency before the first step.
+
+    Returns a mapping of engine -> skip reason for engines whose repository
+    could not be reached. Engines without a git dependency are untouched.
+    """
+    requirements: dict[str, list[str]] = {}
+    for step in plan.steps:
+        if not step.engine:
+            continue
+        for arg in step.argv:
+            url = _git_requirement_url(arg)
+            if url is not None:
+                bucket = requirements.setdefault(step.engine, [])
+                if url not in bucket:
+                    bucket.append(url)
+    skipped: dict[str, str] = {}
+    git_env = dict(env)
+    git_env.update(_git_mirror_env(mirror_prefix))
+    for engine, urls in requirements.items():
+        for url in urls:
+            reason = ""
+            try:
+                result = subprocess.run(
+                    ["git", "ls-remote", url],
+                    cwd=Path.cwd(),
+                    env=git_env,
+                    shell=False,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                if result.returncode != 0:
+                    reason = (
+                        getattr(result, "stderr", "") or ""
+                    ).strip() or f"git ls-remote exited {result.returncode}"
+            except Exception as exc:  # noqa: BLE001 - network failure reasons
+                reason = str(exc)
+            if not reason:
+                continue
+            skipped[engine] = f"git repository unreachable: {reason.splitlines()[-1]}"
+            print(
+                f"[mliport] ERROR: GitHub/GitLab check failed for {engine} "
+                f"({url}): {reason.splitlines()[-1]}",
+                file=sys.stderr,
+            )
+            print(
+                "[mliport] Skipping engine "
+                f"{engine}. Two ways out:\n"
+                "  1) a proxy for GitHub only: git config --global "
+                "http.https://github.com.proxy http://127.0.0.1:<port>\n"
+                "  2) --github-mirror <prefix> (passed to git for child "
+                "processes only via url.<prefix>.insteadOf)",
+                file=sys.stderr,
+            )
+            break
+    return skipped
+
+
+def _drop_engines(plan: InstallPlan, engines: set[str]) -> None:
+    if not engines:
+        return
+    plan.steps = [step for step in plan.steps if step.engine not in engines]
+
+
+_NETWORK_ERROR_HINTS = (
+    "network",
+    "dns",
+    "name or service not known",
+    "temporary failure in name resolution",
+    "failed to download",
+    "error sending request",
+    "connection refused",
+    "connection reset",
+    "timed out",
+    "timeout",
+    "could not resolve",
+    "no route to host",
+    "unexpected eof",
+    "ssl",
+    "tls",
+    "proxy",
+    "http request failed",
+    "http error",
+)
+
+
+def _is_network_error(result) -> bool:
+    if getattr(result, "returncode", 1) == 0:
+        return False
+    text = " ".join(
+        str(getattr(result, name, "") or "") for name in ("stdout", "stderr")
+    ).lower()
+    return any(hint in text for hint in _NETWORK_ERROR_HINTS)
+
+
+def _run_subprocess(argv: list[str], cwd: Path, env: dict[str, str]):
+    result = subprocess.run(
+        argv,
+        cwd=cwd,
+        env=env,
+        shell=False,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    stdout = getattr(result, "stdout", "") or ""
+    stderr = getattr(result, "stderr", "") or ""
+    if stdout:
+        print(stdout, end="" if stdout.endswith("\n") else "\n")
+    if stderr:
+        print(
+            stderr,
+            end="" if stderr.endswith("\n") else "\n",
+            file=sys.stderr,
+        )
+    return result
+
+
+def _replace_channel_profile(
+    current: SourceProfile,
+    channel: str,
+    candidate: SourceProfile,
+) -> SourceProfile:
+    if channel == "pypi":
+        return SourceProfile(
+            name="china",
+            label=candidate.label,
+            pypi_index=candidate.pypi_index,
+            pypi_extra_index=current.pypi_extra_index,
+            pytorch_index=current.pytorch_index,
+            pytorch_find_links=current.pytorch_find_links,
+        )
+    return SourceProfile(
+        name="china",
+        label=candidate.label,
+        pypi_index=current.pypi_index,
+        pypi_extra_index=current.pypi_extra_index,
+        pytorch_index=candidate.pytorch_index,
+        pytorch_find_links=candidate.pytorch_find_links,
+    )
+
+
+def _uv_cache_fs_hint(repo: Path, env: dict[str, str]) -> str | None:
+    cache = env.get("UV_CACHE_DIR")
+    if not cache:
+        xdg = env.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+        cache = str(Path(xdg) / "uv")
+    try:
+        cache_path = Path(cache)
+        probe = cache_path
+        while not probe.exists() and probe != probe.parent:
+            probe = probe.parent
+        if probe.stat().st_dev != repo.stat().st_dev:
+            return (
+                f"uv cache {cache_path} and repository {repo} are on different "
+                f"filesystems; set UV_CACHE_DIR={repo / '.uv-cache'} to avoid "
+                "copying each wheel."
+            )
+    except OSError:
+        return None
+    return None
+
+
+def _retry_command(engine: str, args: argparse.Namespace) -> str:
+    parts = [
+        "./scripts/install_mliport.sh",
+        "--engines",
+        engine,
+        "--device",
+        args.device,
+        "--source",
+        args.source,
+        "--python",
+        args.python,
+    ]
+    if args.clean:
+        parts.append("--clean")
+    if args.skip_doctor:
+        parts.append("--skip-doctor")
+    if args.non_interactive:
+        parts.append("--non-interactive")
+    if args.github_mirror:
+        parts.extend(["--github-mirror", args.github_mirror])
+    return shlex.join(parts)
+
+
+def _format_install_summary(rows: list[dict[str, str]]) -> str:
+    headers = ("engine", "status", "reason", "retry command")
+    widths = [
+        max(len(headers[0]), max((len(r["engine"]) for r in rows), default=0)),
+        max(len(headers[1]), max((len(r["status"]) for r in rows), default=0)),
+        max(len(headers[2]), max((len(r["reason"]) for r in rows), default=0)),
+    ]
+    lines = [
+        "[mliport] Install summary:",
+        "  " + f"{headers[0]:<{widths[0]}}  {headers[1]:<{widths[1]}}  "
+        f"{headers[2]:<{widths[2]}}  {headers[3]}",
+    ]
+    for row in rows:
+        lines.append(
+            "  " + f"{row['engine']:<{widths[0]}}  {row['status']:<{widths[1]}}  "
+            f"{row['reason']:<{widths[2]}}  {row['retry']}"
+        )
+    return "\n".join(lines)
+
+
+def _execute_plan(
+    plan: InstallPlan,
+    *,
+    args: argparse.Namespace,
+    engine_list: list[str],
+    env: dict[str, str],
+    skipped: dict[str, str],
+) -> tuple[int, dict[str, dict[str, str]]]:
+    cwd = Path.cwd()
+    engine_by_venv: dict[str, list[str]] = {}
+    for engine in engine_list:
+        backend = ALL_BACKENDS.get(engine)
+        if backend is not None:
+            engine_by_venv.setdefault(backend.venv_name, []).append(engine)
+
+    status: dict[str, dict[str, str]] = {
+        engine: {
+            "engine": engine,
+            "status": "installed",
+            "reason": "-",
+            "retry": "-",
+        }
+        for engine in engine_list
+    }
+    for engine, reason in skipped.items():
+        if engine in status:
+            status[engine] = {
+                "engine": engine,
+                "status": "skipped",
+                "reason": reason,
+                "retry": _retry_command(engine, args),
+            }
+
+    active_profile: SourceProfile | None = None
+    fallback_lists = plan.source_fallbacks or {}
+    if fallback_lists.get("pypi") or fallback_lists.get("pytorch"):
+        pypi_first = (fallback_lists.get("pypi") or [None])[0]
+        torch_first = (fallback_lists.get("pytorch") or [None])[0]
+
+        def _field(profile: SourceProfile | None, name: str):
+            return getattr(profile, name) if profile is not None else None
+
+        active_profile = SourceProfile(
+            name="china",
+            label="selected",
+            pypi_index=_field(pypi_first, "pypi_index"),
+            pytorch_index=_field(torch_first, "pytorch_index"),
+            pytorch_find_links=_field(torch_first, "pytorch_find_links"),
+        )
+    active_index = {"pypi": 0, "pytorch": 0}
+
+    failed_envs: set[str] = set()
+    git_env = _git_mirror_env(args.github_mirror)
+
+    for index, step in enumerate(plan.steps):
+        if step.engine in skipped:
+            continue
+        if step.venv_name and step.venv_name in failed_envs:
+            continue
+        step_env = dict(env)
+        step_env.update(step.env)
+        step_env.update(git_env)
+        if step.stage == "inventory":
+            step_env["MLIPORT_INSTALL_SOURCE"] = json.dumps(
+                plan.source_detail or {"profile": plan.source}, sort_keys=True
+            )
+        print(f"[mliport] [{step.stage}] {step.description}")
+        result = _run_subprocess(step.argv, cwd, step_env)
+        if result.returncode == 0:
+            continue
+
+        # One retry with the next-ranked source on a network failure.
+        retried = False
+        if (
+            step.source_kind in {"package", "torch"}
+            and _is_network_error(result)
+            and active_profile is not None
+        ):
+            channel = "pypi" if step.source_kind == "package" else "pytorch"
+            candidates = fallback_lists.get(
+                "pypi" if channel == "pypi" else "pytorch", []
+            )
+            next_index = active_index[channel] + 1
+            if next_index < len(candidates):
+                next_profile = candidates[next_index]
+                active_index[channel] = next_index
+                active_profile = _replace_channel_profile(
+                    active_profile, channel, next_profile
+                )
+                plan.source_detail[channel] = (
+                    f"{getattr(next_profile, 'pypi_index', None) or getattr(next_profile, 'pytorch_index', None) or getattr(next_profile, 'pytorch_find_links', '')} "
+                    f"(retried, {next_profile.label})"
+                )
+                print(
+                    f"[mliport] Network failure; retrying with next-ranked "
+                    f"{'PyPI' if channel == 'pypi' else 'PyTorch'} source: "
+                    f"{next_profile.label}",
+                    file=sys.stderr,
+                )
+                for future in plan.steps[index:]:
+                    if future.source_kind == step.source_kind:
+                        retarget_step_source(future, active_profile)
+                result = _run_subprocess(step.argv, cwd, step_env)
+                retried = result.returncode == 0
+
+        if result.returncode == 0 and retried:
+            continue
+        if result.returncode == 0:
+            continue
+
+        reason = f"step failed: {step.description} (exit {result.returncode})"
+        failed_envs.add(step.venv_name)
+        for engine in engine_by_venv.get(step.venv_name, [step.engine]):
+            if engine in skipped or status[engine]["status"] == "skipped":
+                continue
+            status[engine] = {
+                "engine": engine,
+                "status": "failed",
+                "reason": reason,
+                "retry": _retry_command(engine, args),
+            }
+        print(
+            f"[mliport] FAILED: {step.description} (exit {result.returncode})",
+            file=sys.stderr,
+        )
+
+    rows = [status[engine] for engine in engine_list]
+    print(_format_install_summary(rows))
+    failed = any(row["status"] != "installed" for row in rows)
+    return (1 if failed else 0), status
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -237,26 +773,53 @@ def main(argv: list[str] | None = None) -> int:
         print("[mliport] No NVIDIA GPU detected (nvidia-smi unavailable).")
 
     try:
-        source_name = args.source
-        if (
-            source_name == "china"
-            and not args.non_interactive
-            and _can_prompt_for_source()
-        ):
-            source_name = _prompt_china_source()
-            print(f"[mliport] Selected source: {resolve_source(source_name).label}")
-
-        src = resolve_source(source_name)
         engine_list = normalize_engines(normalize_engine_args(args.engines))
+        if args.benchmark_sources:
+            seed = generate_plan(
+                gpus=gpus,
+                engines=engine_list,
+                source=args.source,
+                python_version=args.python,
+                device=args.device,
+                clean=args.clean,
+                verify=not args.skip_doctor,
+            )
+            results = source_mod.probe_sources(seed.pypi_pins, seed.torch_pins)
+            print(format_probe_table(results))
+            return 0
+
+        effective_source: str | SourceProfile = args.source
+        selected_profile: SourceProfile | None = None
+        source_detail: dict[str, str] = {}
+        source_fallbacks: dict[str, list[SourceProfile]] = {}
+        if args.source == "china":
+            seed = generate_plan(
+                gpus=gpus,
+                engines=engine_list,
+                source="china",
+                python_version=args.python,
+                device=args.device,
+                clean=args.clean,
+                verify=not args.skip_doctor,
+            )
+            interactive = _can_prompt_for_source() and not args.non_interactive
+            selected_profile, source_detail, source_fallbacks = (
+                _selected_source_and_fallbacks(seed, interactive=interactive)
+            )
+            effective_source = selected_profile
+
         plan = generate_plan(
             gpus=gpus,
             engines=engine_list,
-            source=source_name,
+            source=effective_source,
             python_version=args.python,
             device=args.device,
             clean=args.clean,
             verify=not args.skip_doctor,
         )
+        if selected_profile is not None:
+            plan.source_detail = source_detail
+            plan.source_fallbacks = source_fallbacks
     except InstallPlanError as e:
         print(f"[mliport] ERROR: {e}", file=sys.stderr)
         return 2
@@ -264,9 +827,17 @@ def main(argv: list[str] | None = None) -> int:
     for w in plan.warnings:
         print(f"[mliport] WARNING: {w}", file=sys.stderr)
 
-    env = source_environment(src, os.environ)
-    for setting in source_environment_summary(src, env):
+    effective_profile = (
+        selected_profile
+        if selected_profile is not None
+        else resolve_source(args.source)
+    )
+    env = source_environment(effective_profile, os.environ)
+    for setting in source_environment_summary(effective_profile, env):
         print(f"[mliport] Effective custom source environment: {setting}")
+    cache_hint = _uv_cache_fs_hint(Path.cwd(), env)
+    if cache_hint:
+        print(f"[mliport] note: {cache_hint}")
 
     # Existing-environment contract (fail closed unless --clean): a compatible
     # venv is reused, an incompatible one is refused before any step runs.
@@ -285,37 +856,26 @@ def main(argv: list[str] | None = None) -> int:
             )
         return 0
 
-    # Execute
-    cwd = Path.cwd()
+    skipped = _github_precheck(plan, env, args.github_mirror)
+    _drop_engines(plan, set(skipped))
 
-    failures = 0
-    for step in plan.steps:
-        print(f"[mliport] [{step.stage}] {step.description}")
-        step_env = env.copy()
-        step_env.update(step.env)
-        r = subprocess.run(
-            step.argv,
-            cwd=cwd,
-            env=step_env,
-            shell=False,
-            check=False,
-        )
-        if r.returncode != 0:
-            print(
-                f"[mliport] FAILED: {step.description} (exit {r.returncode})",
-                file=sys.stderr,
-            )
-            failures += 1
-            break
-
-    if failures:
-        return 1
+    failures, engine_status = _execute_plan(
+        plan,
+        args=args,
+        engine_list=engine_list,
+        env=env,
+        skipped=skipped,
+    )
     from mliport.install.launcher import create_launchers  # noqa: PLC0415
 
-    for launcher in create_launchers(engine_list, cwd):
+    installed = [
+        engine
+        for engine in engine_list
+        if engine_status[engine]["status"] == "installed"
+    ]
+    for launcher in create_launchers(installed, Path.cwd()):
         print(f"[mliport] [launcher] created {launcher}")
-    print(f"[mliport] All {len(plan.steps)} steps completed.")
-    return 0
+    return failures
 
 
 if __name__ == "__main__":

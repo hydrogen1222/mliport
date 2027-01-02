@@ -843,6 +843,55 @@ def runtime_stack_text(engine: str, lang: str = "en") -> str:
     return f"`{backend.requirement}` ({backend.framework} {versions})"
 
 
+def architecture_verification(
+    engine: str, cc_major: int, cc_minor: int
+) -> tuple[str | None, bool]:
+    """Return ``(classification, real_hardware_tested)`` for one engine/GPU.
+
+    Both the installer planner and ``doctor`` read this one field so they can
+    never disagree about whether a backend/GPU pair has real-hardware
+    evidence.  The packaged audit JSON is authoritative; when it has no entry
+    the registry state is used instead of guessing.
+    """
+    engine = "dpa" if engine == "dpa-legacy" else engine
+    classification: str | None = None
+    real_hardware = False
+    try:
+        import json
+        from pathlib import Path
+
+        # Prefer the file next to this module: editable checkouts run from the
+        # repository root, where ``importlib.resources.files("mliport")`` may
+        # resolve to the outer namespace directory.
+        data_path = (
+            Path(__file__).resolve().parents[1]
+            / "data"
+            / "compatibility"
+            / "gpu_architecture_theory.json"
+        )
+        raw = data_path.read_text(encoding="utf-8")
+        audit = json.loads(raw)
+        for entry in audit.get("entries", []):
+            if entry.get("backend") == engine and [cc_major, cc_minor] in entry.get(
+                "compute_capabilities", []
+            ):
+                classification = str(entry.get("support_classification"))
+                real_hardware = bool(entry.get("real_hardware_tested"))
+                break
+    except (OSError, ValueError, KeyError, TypeError):
+        classification = None
+    if classification is None:
+        arch = classify_gpu(cc_major, cc_minor)
+        if arch is not None and engine in {"mace", "dpa", "grace", "uma", "nep"}:
+            profile = get_backend_arch_profile(engine, arch.name)
+            classification = (
+                "experimental"
+                if profile and not profile.upstream_supported
+                else "resolver_only"
+            )
+    return classification, real_hardware
+
+
 def backend_environment_rows(lang: str = "en") -> list[dict[str, str]]:
     """One row per backend for the generated documentation matrix."""
     rows: list[dict[str, str]] = []
@@ -863,13 +912,14 @@ def backend_environment_rows(lang: str = "en") -> list[dict[str, str]]:
 __all__ = [
     "ALL_BACKENDS",
     "BACKENDS",
-    "LEGACY_BACKENDS",
-    "lookup_backend",
     "FRAMEWORK_PYTHON",
+    "LEGACY_BACKENDS",
     "PROJECT_REQUIRES_PYTHON",
     "SUPPORTED_PYTHON_VERSIONS",
+    "architecture_verification",
     "backend_environment_rows",
     "framework_versions",
+    "lookup_backend",
     "python_versions_for",
     "runtime_stack_text",
 ]
