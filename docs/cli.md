@@ -267,6 +267,31 @@ Coordinates are written unwrapped, and the box as periodic in all directions. To
 fold atoms back into the box, use *Wrap at periodic boundaries* in OVITO or
 `pbc wrap -all` in the VMD Tk console.
 
+### `mliport convert-hdf5`
+
+The same for HDF5 trajectories.
+
+```bash
+mliport convert-hdf5 nvt.h5 --data system.data
+```
+
+Two layouts are recognised from the contents:
+
+- **H5MD**, which LAMMPS writes with `dump ... h5md`. Save at least
+  `position image species`:
+  `dump 1 all h5md 1000 nvt.h5 position image species`.
+  `image` is needed to unwrap the coordinates; without it they are written as
+  stored. With `species` the atom types are kept, and `--data` also works for a
+  part of the system, such as a Li-only dump. If the file holds several particle
+  groups, choose one with `--group`.
+- **`step`, `box`, `x0`, `delta`** as in `convert-npz`, in the root or in one
+  group of the file.
+
+Any other file is refused with a list of what it contains. Lengths are taken as Å
+unless the file names a unit. H5MD stores no lower corner of the box, so the box
+starts at 0 and may be shifted against the atoms; folding the atoms back as
+described above removes the shift.
+
 ### `mliport structure`
 
 Rewrite a structure with an explicit PBC, cell or freeze set. The input file is
