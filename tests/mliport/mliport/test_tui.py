@@ -328,6 +328,33 @@ async def test_backend_resource_controls_follow_selected_engine() -> None:
 
 
 @pytest.mark.asyncio()
+async def test_grace_kokkos_command_leaves_out_tensorflow_options() -> None:
+    """The kokkos runtime refuses what the GRACE form always fills in."""
+    app = MliportApp()
+    app.config.update(
+        {
+            "calc_type": "sp",
+            "structure_file": "/tmp/structure.vasp",
+            "model_file": "/tmp/grace.npz",
+            "model_type": "grace",
+            "task": "bulk",
+            "device": "cpu",
+            "output_dir": "/tmp/out",
+            "grace_runtime": "kokkos",
+        }
+    )
+
+    async with app.run_test(size=(80, 40)):
+        screen = RunScreen()
+        screen._job_id = "test-grace-kokkos"
+        command = screen._build_command()
+
+    assert command[command.index("--grace-runtime") + 1] == "kokkos"
+    for option in ("--neighbor-cache", "--neighbor-skin", "--gpu-memory-growth"):
+        assert option not in command
+
+
+@pytest.mark.asyncio()
 async def test_grace_cache_options_reach_background_command() -> None:
     app = MliportApp()
     app.config.update(

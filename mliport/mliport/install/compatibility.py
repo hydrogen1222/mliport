@@ -1025,6 +1025,7 @@ def architecture_verification(
             "grace",
             "uma",
             "sevennet",
+            "hyff",
             "nep",
         }:
             profile = get_backend_arch_profile(engine, arch.name)

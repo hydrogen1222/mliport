@@ -206,7 +206,8 @@ class RunScreen(Screen):
             value = self.app.get_config(key)
             if value is not None:
                 options[key] = value
-        if model_type == "grace":
+        # The kokkos runtime refuses these TensorFlow options and has its own skin.
+        if model_type == "grace" and options.get("grace_runtime") != "kokkos":
             options["gpu_memory_growth"] = self.app.get_config(
                 "gpu_memory_growth", True
             )
