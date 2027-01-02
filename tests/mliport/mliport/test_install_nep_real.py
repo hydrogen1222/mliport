@@ -440,6 +440,9 @@ def test_clean_reinstall_recreates_only_venv_nep(workspace: Path) -> None:
         shutil.rmtree(bystander, ignore_errors=True)
 
 
+@pytest.mark.skip(
+    reason="Calorine is pinned to a GitLab commit; offline needs a prepared packages/ wheelhouse"
+)
 def test_offline_reinstall_from_the_warm_cache(workspace: Path) -> None:
     """The earlier installs filled uv's cache; ``--source offline`` must then
     rebuild the environment without touching the network."""

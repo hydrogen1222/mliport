@@ -251,9 +251,6 @@ def _runtime_probe(
     spec = _ENGINE_SPECS[engine]
     selected_framework = framework or spec["framework"]
     compute_target = "cpu" if device == "cpu" else "cuda"
-    # NEP: the GPU runtimes need a gpumd binary; let the caller pass one
-    # explicitly instead of guessing from PATH only.
-    gpumd_env = str(os.environ.get("MLIPORT_GPUMD_COMMAND") or "")
     script = f"""
 import importlib
 import json
@@ -310,8 +307,16 @@ try:
                 getattr(importlib.import_module("ase"), "__version__", "unknown")
             ),
         )
-        gpumd_path = shutil.which("gpumd") or {gpumd_env!r}
-        payload["gpumd_path"] = gpumd_path or None
+        try:
+            from mliport.gpumd.process import resolve_gpumd_executable
+            resolved_gpumd, resolved_source = resolve_gpumd_executable(None)
+            gpumd_path = str(resolved_gpumd)
+            gpumd_source = resolved_source
+        except Exception:
+            gpumd_path = None
+            gpumd_source = None
+        payload["gpumd_path"] = gpumd_path
+        payload["gpumd_path_source"] = gpumd_source
         payload["native_gpumd_available"] = bool(gpumd_path)
         if gpumd_path:
             banner = subprocess.run(
@@ -327,7 +332,8 @@ try:
         if target == "cuda" and not gpumd_path:
             raise RuntimeError(
                 "GPU NEP (Calorine GPUNEP or native gpumd) requires a gpumd "
-                "executable; none was found on PATH or via MLIPORT_GPUMD_COMMAND"
+                "executable; lookup order: NEP_GPUMD_COMMAND/--gpumd-command, "
+                "MLIPORT_GPUMD_COMMAND, <repo>/.gpumd/gpumd, PATH"
             )
     else:
         import tensorflow as tf
@@ -440,6 +446,11 @@ def _model_probe(
         "dpa_inference": dpa_inference,
         "grace_runtime": grace_runtime,
         "hyff_engine": hyff_engine,
+        "nep_cuda_smoke": bool(
+            probe_engine == "nep"
+            and str(probe_device).startswith("cuda")
+            and structure_path is None
+        ),
         "device": probe_device,
         "model_path": str(model_path.resolve()),
         "task": task,
@@ -526,6 +537,31 @@ try:
         else:
             evaluation["stress_checked"] = False
         payload["evaluation"] = evaluation
+    elif request.get("nep_cuda_smoke"):
+        # On CUDA, --engine nep --model nep.txt runs one real single point so
+        # a GPUMD model-format mismatch is visible in doctor itself.
+        from ase import Atoms
+        from mliport.nep_model_format import read_nep_model_metadata
+
+        meta = read_nep_model_metadata(request["model_path"])
+        symbol = meta["element_types"][0]
+        atoms = Atoms(
+            f"{{symbol}}2",
+            positions=[[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]],
+            cell=[10.0, 10.0, 10.0],
+            pbc=True,
+        )
+        atoms.calc = calculator
+        energy = float(atoms.get_potential_energy())
+        forces = np.asarray(atoms.get_forces(), dtype=float)
+        if not np.isfinite(energy) or not np.all(np.isfinite(forces)):
+            raise RuntimeError("model returned a non-finite energy or force")
+        payload["evaluation"] = {{
+            "atoms": int(len(atoms)),
+            "energy_eV": energy,
+            "max_force_eV_A": float(np.max(np.linalg.norm(forces, axis=1))),
+            "probe": "nep_cuda_single_point",
+        }}
     payload["ok"] = True
 except BaseException as exc:
     payload.update(error_type=type(exc).__name__, error=str(exc))
@@ -1228,7 +1264,8 @@ def run_diagnostics(
                     {
                         "name": "CUDA runtime",
                         "value": (
-                            f"gpumd executable probe: {gpumd_path}"
+                            f"gpumd executable probe: {gpumd_path} "
+                            f"(from {runtime.get('gpumd_path_source')})"
                             if gpumd_path
                             else "no gpumd executable found"
                         ),
@@ -1236,8 +1273,9 @@ def run_diagnostics(
                         "detail": (
                             "NEP GPU work runs inside a spawned gpumd process; "
                             "verify the device there (mliport records the actual "
-                            "GPU UUID per run). Set MLIPORT_GPUMD_COMMAND or put "
-                            "gpumd on PATH."
+                            "GPU UUID per run). Lookup order: NEP_GPUMD_COMMAND/"
+                            "--gpumd-command, MLIPORT_GPUMD_COMMAND, "
+                            "<repo>/.gpumd/gpumd, then PATH."
                             if not gpumd_path
                             else "The spawned gpumd process performs the CUDA "
                             "work; numpy itself has no CUDA context by design."

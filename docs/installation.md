@@ -151,7 +151,7 @@ See [NEP](backends/nep.md) for build instructions and runtime details.
 | UMA (FAIRChem) | `.venv` | 3.11, 3.12, 3.13 | `fairchem-core==2.27.0` (torch 2.13.0) |
 | MACE | `.venv-mace` | 3.11, 3.12, 3.13 | `mace-torch==0.3.17` (torch 2.8.0) |
 | DPA (DeepMD-kit) | `.venv-dpa` | 3.10, 3.11, 3.12, 3.13 | `deepmd-kit==3.2.1` (torch 2.11.0) |
-| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine==4.1` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
+| NEP (Calorine / GPUMD) | `.venv-nep` | 3.10, 3.11, 3.12, 3.13 | `calorine @ git+https://gitlab.com/materials-modeling/calorine.git@aac49837b1fc82a9c26f6b39bcc048bafb23efe5` (NumPy/ASE, resolved by the installer; gpumd built with CUDA Toolkit 12.9) |
 | GRACE | `.venv-grace` | 3.10, 3.11, 3.12, 3.13 | `tensorpotential==0.6.0` (tensorflow 2.20.0) |
 | SevenNet | `.venv` | 3.11, 3.12, 3.13 | `sevenn==0.13.0` (torch 2.13.0) |
 | HyFF | `.venv-mace` | 3.11, 3.12, 3.13 | `hyff @ git+https://github.com/Tencent-Hunyuan/Hyra-results.git@30df54464935dd02e90e17560634560b58b04285#subdirectory=AI4Science/hyff` (torch 2.8.0) |

@@ -430,12 +430,18 @@ def _nep_steps(
     ``doctor --engine nep`` re-checks afterwards.
     """
     python = _venv_python_path(backend)
+    offline_source = bool(profile.offline and backend.source_url)
+    packages = (
+        (f"{backend.distribution}=={backend.version}", *backend.install_extra)
+        if offline_source
+        else backend.install_packages()
+    )
     argv = _uv_pip(
         profile,
         python,
         "-e",
         "./mliport[analysis-all]",
-        *backend.install_packages(),
+        *packages,
     )
     package_source_args = build_package_source_args(profile)
     argv += package_source_args
@@ -857,10 +863,12 @@ def generate_plan(
                 plan.warnings.append(
                     "NEP: the native runtime needs a separately built `gpumd` "
                     "binary (CUDA toolkit + matching -arch=sm_XX). mliport does not "
-                    "build it automatically. Without it only the CPU ASE runtime "
-                    "(`NEP_RUNTIME=ase` on cpu) works. After building, set "
-                    "NEP_GPUMD_COMMAND for mliport runs and make `gpumd` visible to "
-                    "`mliport doctor --engine nep` (on PATH or MLIPORT_GPUMD_COMMAND)."
+                    "build it automatically; build it with: "
+                    "./scripts/build_gpumd.sh (installs to .gpumd/gpumd, recorded "
+                    "in .gpumd/gpumd.json). Without it only the CPU ASE runtime "
+                    "(`NEP_RUNTIME=ase` on cpu) works. Runs and doctor look up "
+                    "gpumd in this order: NEP_GPUMD_COMMAND / --gpumd-command, "
+                    "MLIPORT_GPUMD_COMMAND, <repo>/.gpumd/gpumd, then PATH."
                 )
                 steps = _nep_steps(backend, src, cpu=is_cpu)
             elif backend.engine == "grace":

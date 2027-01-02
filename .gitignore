@@ -93,3 +93,6 @@ config.yml
 
 # mkdocs build output
 /site/
+
+# Locally built GPUMD binary (scripts/build_gpumd.sh)
+.gpumd/

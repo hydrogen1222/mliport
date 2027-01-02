@@ -473,7 +473,7 @@ def test_clean_skips_the_contract_and_rebuilds(monkeypatch, capsys) -> None:
         )
         == 0
     )
-    argv_list = [argv for argv, _env in calls]
+    argv_list = [argv for argv, _env in calls if argv and argv[0] != "git"]
     assert argv_list[0][0] == sys.executable
     assert argv_list[0][1] == "-c"
     assert argv_list[0][-1] == ".venv-nep"

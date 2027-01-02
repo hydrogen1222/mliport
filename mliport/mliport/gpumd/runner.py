@@ -50,6 +50,7 @@ from mliport.gpumd.process import (
     ProcessOutcome,
     gpumd_identity,
     resolve_gpumd_command,
+    resolve_gpumd_executable,
     run_gpumd,
 )
 from mliport.gpumd.provenance import build_gpumd_provenance, write_provenance
@@ -232,6 +233,7 @@ class NativeGPUMDRunner(BaseRunner):
         calc_type: str,
         output_dir: Path | str = ".",
         gpumd_command: str | Path | list[str] | None = None,
+        gpumd_source: str | None = None,
         nep_path: str | Path | None = None,
         task: str | None = None,
         device: str | None = None,
@@ -290,16 +292,21 @@ class NativeGPUMDRunner(BaseRunner):
         if gpumd_command is None and isinstance(engine, (str, Path)):
             gpumd_command = engine
         if gpumd_command is None:
-            raise ValueError(
-                "NativeGPUMDRunner needs a GPUMD executable: pass "
-                "gpumd_command=... or give the engine a 'gpumd_command' field"
+            resolved_path, resolved_source = resolve_gpumd_executable(
+                None,
+                repo_root=Path.cwd(),
             )
-        if isinstance(gpumd_command, (list, tuple)):
+            self._gpumd_argv = None
+            self.gpumd_path = resolved_path
+            self._gpumd_path_source = gpumd_source or resolved_source
+        elif isinstance(gpumd_command, (list, tuple)):
             self._gpumd_argv: list[str] | None = [str(part) for part in gpumd_command]
             self.gpumd_path = Path(self._gpumd_argv[0]).expanduser()
+            self._gpumd_path_source = gpumd_source or "configured"
         else:
             self._gpumd_argv = None
             self.gpumd_path = Path(str(gpumd_command)).expanduser()
+            self._gpumd_path_source = gpumd_source or "NEP_GPUMD_COMMAND"
 
         if nep_path is None:
             nep_path = _engine_value(
@@ -577,6 +584,7 @@ class NativeGPUMDRunner(BaseRunner):
         self.calculator.gpumd_path = identity.get("real_path", command[0])
         self.calculator.gpumd_version = identity.get("version")
         self.calculator.extra["gpumd_sha256"] = identity.get("sha256")
+        self.calculator.extra["gpumd_path_source"] = self._gpumd_path_source
         self.calculator.extra["gpumd_version_error"] = identity.get("version_error")
 
         assert self._run_in_text is not None  # noqa: S101 - set by run()
@@ -590,6 +598,7 @@ class NativeGPUMDRunner(BaseRunner):
             gpumd_identity_record=identity,
             extra={
                 "run_in_provenance": self._run_in_provenance,
+                "gpumd_path_source": self._gpumd_path_source,
                 "identity": self.calculator.info(),
             },
         )
@@ -612,8 +621,7 @@ class NativeGPUMDRunner(BaseRunner):
             env=child_env or None,
         )
 
-    @staticmethod
-    def _process_failure_message(outcome: ProcessOutcome) -> str:
+    def _process_failure_message(self, outcome: ProcessOutcome) -> str:
         """Build a concise but diagnostic process-failure message."""
         stdout_tail: list[str] = []
         stderr_tail: list[str] = []
@@ -630,6 +638,17 @@ class NativeGPUMDRunner(BaseRunner):
                 .read_text(encoding="utf-8", errors="replace")
                 .strip()
                 .splitlines()[-8:]
+            )
+        from mliport.nep_model_format import (  # noqa: PLC0415
+            gpumd_illegal_model_message,
+        )
+
+        combined = "\n".join([*stdout_tail, *stderr_tail])
+        format_message = gpumd_illegal_model_message(self.nep_path, combined)
+        if format_message is not None:
+            return (
+                f"{format_message} (return code {outcome.returncode}; raw files "
+                f"kept in {outcome.cwd})"
             )
         return (
             f"Native GPUMD exited with return code {outcome.returncode}. "

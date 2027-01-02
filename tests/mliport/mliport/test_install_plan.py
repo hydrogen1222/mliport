@@ -495,7 +495,7 @@ def test_nep_plan_installs_editable_mliport_with_pinned_calorine() -> None:
     assert tuple(argv[:3]) == _NEP_PIP_ARGV_START
     assert argv[argv.index("--python") + 1] == _venv_python_path(ALL_BACKENDS["nep"])
     assert argv[argv.index("-e") + 1] == "./mliport[analysis-all]"
-    assert "calorine==4.1" in argv
+    assert ALL_BACKENDS["nep"].requirement in argv
     # NumPy/ASE come from the resolver (mliport requires ase>=3.26), never from
     # hand-written pins that could contradict it.
     assert not any(a.startswith(("numpy", "ase")) for a in argv)

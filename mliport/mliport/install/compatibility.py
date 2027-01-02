@@ -568,6 +568,12 @@ BACKENDS: dict[str, BackendSpec] = {
         version="4.1",
         framework="numpy",
         upstream_constraint="calorine>=3.5; gpumd built from source",
+        # PyPI's newest release is still 4.1; this commit adds GPUMD-master
+        # format_version 1 support while keeping legacy nep4 parsing.
+        source_url=(
+            "git+https://gitlab.com/materials-modeling/calorine.git@"
+            "aac49837b1fc82a9c26f6b39bcc048bafb23efe5"
+        ),
         requires_python=SpecifierSet(">=3.9"),
         arch_profiles={
             "maxwell": BackendArchProfile(
